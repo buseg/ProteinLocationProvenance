@@ -714,6 +714,10 @@ def schema():
     SV.schema_page(CTX)
 
 
+def ontology():
+    SV.ontology_page(CTX)
+
+
 PAGES = {
     "home": st.Page(home, title="Home", default=True),
     "protein": st.Page(protein_page, title="Profile", url_path="protein"),
@@ -723,9 +727,10 @@ PAGES = {
     "provenance": st.Page(provenance_page, title="Provenance", url_path="provenance"),
     "quality": st.Page(quality, title="Quality", url_path="quality"),
     "schema": st.Page(schema, title="Schema", url_path="schema"),
+    "ontology": st.Page(ontology, title="Ontology", url_path="ontology"),
 }
 SECTIONS = {"": ["home"], "Protein": ["protein", "conditions", "network", "timeline", "provenance"],
-            "Quality": ["quality"], "Knowledge graph": ["schema"]}
+            "Quality": ["quality"], "Knowledge graph": ["schema", "ontology"]}
 st.session_state["_page_queries"] = []   # filled by cached() while the page runs
 if "_test_page" in st.session_state:   # used by app/check_demo.py (AppTest cannot switch to function pages)
     sidebar()

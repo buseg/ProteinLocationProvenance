@@ -1,0 +1,10 @@
+# Ontology sample check (scripts/check_ontology.py): the types the reasoner derived (make reason) for the subjects of
+#   the sample, e.g. locx:ValidClaim, so that domains and ranges are checked against asserted and inferred types.
+#   %VALUES% = a batch of subject IRIs.
+PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+SELECT ?s ?t
+WHERE {
+  VALUES ?s { %VALUES% }
+  GRAPH <urn:locx:graph:inferred> { ?s rdf:type ?t }
+  FILTER isIRI(?t)
+}

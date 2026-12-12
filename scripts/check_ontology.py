@@ -38,7 +38,8 @@ from locx.kg.ttl import NAMESPACES  # noqa: E402
 G = CFG["graphs"]
 RUN_GRAPH = G["run_prefix"] + CFG["extract"]["main_run"]
 OURS = {"papers": G["papers"], "abstracts": G["abstracts"], "run": RUN_GRAPH, "assertions": G["assertions"],
-        "goa-human": G["goa"], "uniprot-human": G["uniprot"], "support": G["support"], "verdicts": G["verdicts"]}
+        "goa-human": G["goa"], "uniprot-human": G["uniprot"], "support": G["support"], "verdicts": G["verdicts"],
+        "contexts": G["contexts"], "context-groundings": G["context_groundings"]}
 BUILTIN = {str(RDF.type), str(RDFS.label), str(RDFS.comment), str(RDFS.seeAlso), str(RDFS.subClassOf),
            str(RDF.subject), str(RDF.predicate), str(RDF.object), str(OWL.sameAs)}
 OUT = ROOT / "ontology"
@@ -75,8 +76,21 @@ def coverage() -> dict:
 # --- 2. outside IDs -------------------------------------------------------------------------------------------------
 def outside_ids() -> dict:
     problems, checked = [], []
+    from locx.extract.context_grounding import OBO, SOURCES, parse_obo
+    other = {}   # CL / UBERON terms (generic terms that free-text contexts are not grounded to): checked in their release
+    for ontology, fname, prefix, _ in SOURCES.values():
+        if ontology != "Cellosaurus":
+            other[prefix] = parse_obo(OBO / fname, prefix)
     for prop in ("tooGeneric", "nonHumanCompartmentRoot"):
         for term in O.annotated(prop):
+            curie = short(term).replace("obo:", "").replace("_", ":", 1)
+            prefix = curie.split(":", 1)[0] + ":"
+            if prefix in other:
+                t = other[prefix].get(curie)
+                checked.append({"term": curie, "as": prop, "label": t.get("label") if t else None, "ok": bool(t)})
+                if not t:
+                    problems.append(f"{curie} ({prop}) is not a current term of its ontology release")
+                continue
             rows = fuseki.select(f"""PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
                 PREFIX oio: <http://www.geneontology.org/formats/oboInOwl#> PREFIX owl: <http://www.w3.org/2002/07/owl#>
                 SELECT ?label ?ns ?dep WHERE {{ GRAPH <{G['go']}> {{ <{term}> rdfs:label ?label .
@@ -86,14 +100,14 @@ def outside_ids() -> dict:
             if not ok:
                 problems.append(f"{short(term)} ({prop}) is not a current GO cellular component term")
     g = O.graph()
-    for root_prop in ("ecoRoot", "ecoExcludedRoot"):
-        for _, root in g.subject_objects(O.expand(f"locx:{root_prop}")):
-            rows = fuseki.select(f"""PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-                SELECT ?label WHERE {{ GRAPH <{G['eco']}> {{ <{root}> rdfs:label ?label }} }}""")
-            checked.append({"term": short(str(root)), "as": root_prop, "label": rows[0]["label"] if rows else None,
-                            "ok": bool(rows)})
-            if not rows:
-                problems.append(f"{short(str(root))} ({root_prop}) is not in ECO")
+    eco_ids = sorted({str(o) for o in g.objects() if str(o).startswith("http://purl.obolibrary.org/obo/ECO_")})
+    for root in eco_ids:   # the ECO classes the ontology uses (definitions of the evidence classes, ranges)
+        rows = fuseki.select(f"""PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+            SELECT ?label WHERE {{ GRAPH <{G['eco']}> {{ <{root}> rdfs:label ?label }} }}""")
+        checked.append({"term": short(root), "as": "ECO class", "label": rows[0]["label"] if rows else None,
+                        "ok": bool(rows)})
+        if not rows:
+            problems.append(f"{short(root)} (ECO class) is not in ECO")
     rel = O.class_annotation("Claim", "statesRelation")
     rows = fuseki.select(f"""PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
         SELECT ?label WHERE {{ GRAPH <{G['ro']}> {{ <{rel}> rdfs:label ?label }} }}""")
@@ -183,12 +197,26 @@ def class_set(ont: Graph, node):
     return {node}
 
 
+def inferred_types(sample: Graph) -> dict:
+    """The types make reason derived for the IRIs of the sample (graph inferred), by batches of 500."""
+    nodes = sorted({str(n) for n in set(sample.subjects()) | set(sample.objects()) if isinstance(n, URIRef)})
+    q = (QUERIES / "ontology_sample_inferred_types.rq").read_text()
+    out = defaultdict(set)
+    for i in range(0, len(nodes), 500):
+        for r in fuseki.select(q.replace("%VALUES%", " ".join(f"<{n}>" for n in nodes[i:i + 500]))):
+            out[URIRef(r["s"])].add(URIRef(r["t"]))
+    return out
+
+
 def check_sample(ont: Graph, sample: Graph) -> dict:
     """Every triple of the sample against the ontology: subject in the domain, object in the range (class or datatype),
-    at most one value for functional properties, nothing typed with two disjoint classes."""
+    at most one value for functional properties, nothing typed with two disjoint classes. Types are the asserted ones
+    plus those make reason derived (e.g. locx:ValidClaim, the domain of locx:asserts)."""
     types = defaultdict(set)
     for s, o_ in (sample + ont).subject_objects(RDF.type):
         types[s].add(o_)
+    for s, ts in inferred_types(sample).items():
+        types[s] |= ts
     sup = defaultdict(set)   # our ontology's hierarchy plus the GO / ECO ancestors included in the sample
     for c, d in (ont + sample).subject_objects(RDFS.subClassOf):
         sup[c].add(d)
@@ -225,8 +253,10 @@ def check_sample(ont: Graph, sample: Graph) -> dict:
         if len(vals) > 1:
             problems[f"functional {short(str(p))}"] += 1
             examples.setdefault(f"functional {short(str(p))}", str(s))
-    for d in ont.subjects(RDF.type, OWL.AllDisjointClasses):
-        members = set(Collection(ont, ont.value(d, OWL.members)))
+    # disjoint groups (owl:AllDisjointClasses) and pairs (owl:disjointWith, as the OWL API writes two classes)
+    groups = [set(Collection(ont, ont.value(d, OWL.members))) for d in ont.subjects(RDF.type, OWL.AllDisjointClasses)]
+    groups += [{c1, c2} for c1, c2 in ont.subject_objects(OWL.disjointWith)]
+    for members in groups:
         for s, ts in types.items():
             if len(closure(ts) & members) > 1:
                 problems["disjoint classes"] += 1

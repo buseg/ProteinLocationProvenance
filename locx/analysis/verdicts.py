@@ -30,7 +30,7 @@ from locx.kg.ttl import LOCX, lit
 G = CFG["graphs"]
 V = G["verdicts"]
 VERDICTS = ["Consistent", "Refinement", "Novel", "Conflicting", "Uninformative", "Error"]
-RULES = ("verdicts_01_goa_links.ru", "verdicts_02_rules.ru")
+RULES = ("verdicts_01_goa_links.ru", "verdicts_02_rules.ru", "verdicts_03_disagreement.ru", "verdicts_04_context_links.ru")
 
 
 def support_by_verdict(stats) -> dict:
@@ -67,6 +67,41 @@ def support_only():
     print("[verdicts] support_by_verdict -> reports/verdicts.json")
 
 
+def used_sources(run_id: str) -> list[str]:
+    """What the verdict rules read: the GO, ECO, CL and UBERON releases, GOA, the ontology, the run and its grounded
+    contexts."""
+    return [x for x in (version_of(G[k]) for k in ("go", "eco", "cl", "uberon")) if x] + \
+        [f"{LOCX}dataset/goa-human", f"{LOCX}ontology", f"{LOCX}run/{run_id}",
+         f"{LOCX}contextGrounding/{CFG['extract']['context_grounding_run']}"]
+
+
+def rule_note(name: str) -> str:
+    return f"queries/{name} (sha256 {hashlib.sha256((QUERIES / name).read_bytes()).hexdigest()[:12]})"
+
+
+def add_rule(name: str, run_graph: str):
+    """Run one rule file under the existing verdict activity and record it there (rule list and sources)."""
+    if name not in RULES:
+        sys.exit(f"[verdicts] {name} is not in RULES")
+    rows = fuseki.select(f"""PREFIX locx: <{LOCX}> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+        SELECT ?act ?c WHERE {{ GRAPH <{V}> {{ ?act a locx:VerdictComputation ; rdfs:comment ?c }} }}""")
+    if len(rows) != 1:
+        sys.exit(f"[verdicts] expected one verdict activity in {V}, found {len(rows)}")
+    act, comment = rows[0]["act"], rows[0]["c"]
+    if f"queries/{name} " in comment:
+        sys.exit(f"[verdicts] {name} is already recorded in {act}")
+    n0 = fuseki.count(V)
+    s = fuseki.run_update_file(QUERIES / name, {"%RUN_GRAPH%": run_graph, "%ACTIVITY%": act})
+    print(f"[verdicts] {name}: {s:.0f} s ({fuseki.count(V) - n0:,} triples added to {V})", flush=True)
+    added = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    new = f"{comment}; {rule_note(name)}, added {added}"
+    fuseki.update(f"""PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> PREFIX prov: <http://www.w3.org/ns/prov#>
+        DELETE {{ GRAPH <{V}> {{ <{act}> rdfs:comment ?c }} }} WHERE {{ GRAPH <{V}> {{ <{act}> rdfs:comment ?c }} }} ;
+        INSERT DATA {{ GRAPH <{V}> {{ <{act}> rdfs:comment {lit(new)} ;
+            prov:used {" , ".join(f"<{u}>" for u in used_sources(run_graph.rsplit("/", 1)[-1]))} }} }}""")
+    print(f"[verdicts] recorded {name} in {act}")
+
+
 def version_of(graph: str) -> str | None:
     rows = fuseki.select(f"""PREFIX owl: <http://www.w3.org/2002/07/owl#>
         SELECT ?v WHERE {{ GRAPH <{graph}> {{ ?o a owl:Ontology ; owl:versionIRI ?v }} }} LIMIT 1""")
@@ -78,9 +113,13 @@ def main():
     ap.add_argument("--run-id", default=CFG["extract"]["main_run"])
     ap.add_argument("--replace", action="store_true")
     ap.add_argument("--support-only", action="store_true")
+    ap.add_argument("--add-rule", help="run one more rule file (in RULES) under the existing verdict activity, "
+                                       "e.g. verdicts_04_context_links.ru; records it in the activity")
     a = ap.parse_args()
     if a.support_only:
         return support_only()
+    if a.add_rule:
+        return add_rule(a.add_rule, G["run_prefix"] + a.run_id)
     for t in ("locx:Verdict", "locx:about", "locx:outcome", "locx:strongestEvidence", "locx:curatedFromSamePaper",
               "locx:VerdictComputation"):
         O.term(t)
@@ -100,9 +139,8 @@ def main():
         s = fuseki.run_update_file(QUERIES / name, {"%RUN_GRAPH%": run_graph, "%ACTIVITY%": act})
         print(f"[verdicts] {name}: {s:.0f} s ({fuseki.count(V)} triples in {V})", flush=True)
     ended = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
-    used = [x for x in (version_of(G["go"]), version_of(G["eco"])) if x] + \
-           [f"{LOCX}dataset/goa-human", f"{LOCX}ontology", f"{LOCX}run/{a.run_id}"]
-    rules = "; ".join(f"queries/{r} (sha256 {hashlib.sha256((QUERIES / r).read_bytes()).hexdigest()[:12]})" for r in RULES)
+    used = used_sources(a.run_id)
+    rules = "; ".join(rule_note(r) for r in RULES)
     act_ttl = (f"@prefix prov: <http://www.w3.org/ns/prov#> .\n@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n"
                f"@prefix locx: <http://example.org/locx/> .\n"
                f"@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n"

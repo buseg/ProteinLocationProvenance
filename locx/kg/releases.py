@@ -3,6 +3,8 @@
     go                 go-basic.owl, release 2026-07-26 (the release the grounding dictionary go-basic.obo comes from)
     eco                eco.owl, release 2026-07-10
     ro                 ro.owl, release 2026-09-04
+    cl                 cl-basic.owl, release 2026-11-13 (the release the cell-type grounding dictionary cl-basic.obo comes from)
+    uberon             uberon-basic.owl, release 2026-11-05 (the release the tissue grounding dictionary uberon-basic.obo comes from)
     uniprot-locations  UniProt's subcellular location vocabulary (rest.uniprot.org/locations, RDF as published)
     uniprot-core       UniProt's core ontology (the up: vocabulary, core.owl as published)
 
@@ -25,6 +27,10 @@ FILES = {   # graph key -> (local file, download URL, RDF format)
             "application/rdf+xml"),
     "ro": (RAW / "obo" / "ro_2026-09-04.owl", "http://purl.obolibrary.org/obo/ro/releases/2026-09-04/ro.owl",
            "application/rdf+xml"),
+    "cl": (RAW / "obo" / "cl-basic_2026-11-13.owl", "http://purl.obolibrary.org/obo/cl/releases/2026-11-13/cl-basic.owl",
+           "application/rdf+xml"),
+    "uberon": (RAW / "obo" / "uberon-basic_2026-11-05.owl",
+               "http://purl.obolibrary.org/obo/uberon/releases/2026-11-05/uberon-basic.owl", "application/rdf+xml"),
     "uniprot_core": (RAW / "uniprot_core" / "core.owl",
                      "https://ftp.uniprot.org/pub/databases/uniprot/current_release/rdf/core.owl", "application/rdf+xml"),
     "uniprot_locations": (RAW / "uniprot_locations" / "locations.rdf",

@@ -1,0 +1,12 @@
+# Every GOA row linked to an assertion (same term, narrower, broader) with the same polarity, with the parts of its
+# contexts, if any (locx:GOAContext: a relation and a term, e.g. part of CL:0000540 = only in neurons). One row per
+# GOA row and part; rows without a context have no ?term. The denominator for the context links of verdicts step 4.
+PREFIX locx: <http://example.org/locx/>
+SELECT ?assertion ?g ?rel ?term
+WHERE {
+  GRAPH <urn:locx:graph:verdicts>   { ?vd locx:about ?assertion ; locx:goaSame|locx:goaNarrower|locx:goaBroader ?g . }
+  GRAPH <urn:locx:graph:assertions> { ?assertion locx:polarity ?pol . }
+  GRAPH <urn:locx:graph:goa-human>  { ?g locx:polarity ?pol . }
+  OPTIONAL { GRAPH <urn:locx:graph:goa-human> { ?g locx:hasContext ?ctx . ?ctx locx:contextPart ?part .
+                                                ?part locx:contextRelation ?rel ; locx:contextTerm ?term } }
+}

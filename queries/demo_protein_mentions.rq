@@ -1,6 +1,6 @@
 # Demo / Cell map, translocations, network: every valid claim about one protein, with its paper, condition and
 # cell type (%PROTEIN% = UniProt IRI). Conditions and cell types are the claim's free-text contexts
-# (locx:FreeTextContext, told apart by locx:contextKind). One row per claim and condition.
+# (locx:FreeTextContext, told apart by their category: cell sources vs the rest). One row per claim and condition.
 PREFIX rdf:      <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX locx:     <http://example.org/locx/>
 PREFIX prov:     <http://www.w3.org/ns/prov#>
@@ -13,9 +13,13 @@ WHERE {
   GRAPH <%RUN_GRAPH%> {
     ?m locx:asserts ?a ; locx:valid true ; prov:wasDerivedFrom ?paper ; locx:sourceType ?sourceType .
     ?m locx:evidenceSentence/oa:hasSelector/oa:exact ?sentence .
-    OPTIONAL { ?m locx:hasContext ?cc . ?cc locx:contextKind locx:ConditionText ; locx:contextText ?condition }
-    OPTIONAL { ?m locx:hasContext ?ct . ?ct locx:contextKind locx:CellTypeText ; locx:contextText ?cellType }
   }
+  OPTIONAL { GRAPH <%RUN_GRAPH%> { ?m locx:hasContext ?cc . ?cc locx:contextText ?condition }
+             GRAPH <urn:locx:graph:contexts> { ?cc locx:contextCategory ?ccCat }
+             FILTER NOT EXISTS { GRAPH <urn:locx:graph:ontology> { ?ccCat a locx:CellSourceCategory } } }   # any other category
+  OPTIONAL { GRAPH <%RUN_GRAPH%> { ?m locx:hasContext ?ct . ?ct locx:contextText ?cellType }
+             GRAPH <urn:locx:graph:contexts> { ?ct locx:contextCategory ?ctCat }
+             GRAPH <urn:locx:graph:ontology> { ?ctCat a locx:CellSourceCategory } }      # cell line, cell type, tissue ...
   OPTIONAL { GRAPH <urn:locx:graph:support> { ?group locx:about ?a ; locx:includesPaper ?paper } }
   GRAPH <urn:locx:graph:papers> { ?paper dcterms:title ?title . OPTIONAL { ?paper dcterms:date ?date } BIND (YEAR(?date) AS ?year) OPTIONAL { ?paper c4o:hasGlobalCitationFrequency/c4o:hasGlobalCountValue ?citations } }
 }

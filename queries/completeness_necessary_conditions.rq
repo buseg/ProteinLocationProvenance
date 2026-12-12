@@ -1,0 +1,21 @@
+# make reason, completeness (beyond OWL: closed world, like a SHACL shape; reported, not a consistency check): a member of a locx class that lacks a
+# value its class requires (rdfs:subClassOf [owl:onProperty p ; owl:someValuesFrom D], e.g. every claim has an
+# evidence sentence, every consistent verdict names the GOA rows it rests on). OWL itself never reports this, since a
+# missing statement may simply not be known. D is a class (the value must be typed D, asserted or inferred) or a
+# datatype (any literal). Expected: no rows.
+PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?x ?c ?p ?d
+WHERE {
+  GRAPH <urn:locx:graph:ontology> {
+    ?c rdfs:subClassOf ?r . ?r owl:onProperty ?p ; owl:someValuesFrom ?d .
+    FILTER (isIRI(?c) && STRSTARTS(STR(?c), "http://example.org/locx/"))
+  }
+  BIND (STRSTARTS(STR(?d), "http://www.w3.org/2001/XMLSchema#") || ?d = rdfs:Literal AS ?datatype)
+  GRAPH ?g1 { ?x a ?c }
+  FILTER NOT EXISTS {
+    GRAPH ?g2 { ?x ?p ?y }
+    FILTER (?datatype || EXISTS { GRAPH ?g3 { ?y a ?d } })
+  }
+}
+LIMIT 100

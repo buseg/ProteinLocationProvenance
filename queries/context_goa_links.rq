@@ -1,0 +1,26 @@
+# Our grounded contexts linked to GOA contexts of the same statement (verdicts step 4: locx:goaContextSame,
+# goaContextNarrower, goaContextBroader), with both terms and their labels from the CL and UBERON releases.
+# One row per assertion, claim, grounded context and GOA context.
+PREFIX locx: <http://example.org/locx/>
+PREFIX obo:  <http://purl.obolibrary.org/obo/>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?assertion ?claim ?gc ?link ?ctx ?ourTerm ?ourLabel ?goaTerm ?goaLabel
+WHERE {
+  GRAPH <urn:locx:graph:verdicts> {
+    { ?gc locx:goaContextSame ?ctx .     BIND("same" AS ?link) } UNION
+    { ?gc locx:goaContextNarrower ?ctx . BIND("goa_narrower" AS ?link) } UNION
+    { ?gc locx:goaContextBroader ?ctx .  BIND("goa_broader" AS ?link) }
+  }
+  GRAPH <urn:locx:graph:context-groundings> { ?ftc locx:groundedAs ?gc . ?gc locx:contextPart/locx:contextTerm ?ourTerm . }
+  GRAPH <%RUN_GRAPH%> { ?claim locx:hasContext ?ftc ; locx:asserts ?assertion . }
+  GRAPH <urn:locx:graph:verdicts> { ?v locx:about ?assertion ; locx:goaSame|locx:goaNarrower|locx:goaBroader ?row . }
+  GRAPH <urn:locx:graph:goa-human> { ?row locx:hasContext ?ctx . ?ctx locx:contextPart ?gp .
+                                     ?gp locx:contextRelation obo:BFO_0000050 ; locx:contextTerm ?goaTerm .
+                                     FILTER (STRSTARTS(STR(?goaTerm), STR(obo:CL_)) || STRSTARTS(STR(?goaTerm), STR(obo:UBERON_))) }
+  OPTIONAL { GRAPH <urn:locx:graph:cl> { ?ourTerm rdfs:label ?l1 } }
+  OPTIONAL { GRAPH <urn:locx:graph:uberon> { ?ourTerm rdfs:label ?l2 } }
+  OPTIONAL { GRAPH <urn:locx:graph:cl> { ?goaTerm rdfs:label ?l3 } }
+  OPTIONAL { GRAPH <urn:locx:graph:uberon> { ?goaTerm rdfs:label ?l4 } }
+  BIND (COALESCE(?l1, ?l2, "") AS ?ourLabel)
+  BIND (COALESCE(?l3, ?l4, "") AS ?goaLabel)
+}

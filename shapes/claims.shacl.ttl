@@ -67,8 +67,7 @@ locx:ClaimShape
 locx:FreeTextContextShape
     a sh:NodeShape ;
     sh:targetClass locx:FreeTextContext ;
-    sh:property [ sh:path locx:contextText ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
-    sh:property [ sh:path locx:contextKind ; sh:minCount 1 ; sh:maxCount 1 ; sh:class locx:ContextKind ] .
+    sh:property [ sh:path locx:contextText ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
 
 # --- The evidence sentence: a W3C Web Annotation span of the abstract ------------------------------------------------
 locx:SentenceShape

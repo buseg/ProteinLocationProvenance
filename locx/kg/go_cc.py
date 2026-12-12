@@ -1,7 +1,7 @@
 """GO cellular component terms from go-basic.obo -> the grounding dictionary (data/interim/go_cc_dictionary.tsv),
 the non-human / too-generic sets and counts. The knowledge graph uses the official GO OWL release of the same version
 (graph go, locx/kg/releases.py); this module no longer writes a GO graph of its own.
-Which terms are too generic or non-human is stated in the locx ontology (section 10) and read from there.
+Which terms are too generic or non-human is stated in the locx ontology (locx:tooGeneric, locx:nonHumanCompartmentRoot) and read from there.
 """
 import json
 import re
@@ -40,8 +40,10 @@ def go_id(iri: str) -> str:
 
 
 def ontology_sets():
-    """Non-human compartment roots and too-generic terms, as stated in the locx ontology (section 10)."""
-    return [go_id(i) for i in O.annotated("nonHumanCompartmentRoot")], [go_id(i) for i in O.annotated("tooGeneric")]
+    """Non-human compartment roots and too-generic terms, as stated in the locx ontology."""
+    go = "http://purl.obolibrary.org/obo/GO_"   # the ontology also marks generic CL / UBERON terms; only GO's apply here
+    return ([go_id(i) for i in O.annotated("nonHumanCompartmentRoot") if i.startswith(go)],
+            [go_id(i) for i in O.annotated("tooGeneric") if i.startswith(go)])
 
 SYN = re.compile(r'^"((?:[^"\\]|\\.)*)"\s+(EXACT|RELATED|NARROW|BROAD)')
 

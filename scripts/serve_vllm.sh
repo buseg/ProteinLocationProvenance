@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # vLLM without Docker: start | stop | smoke. Env "vllm" (scripts/setup_vllm_env.sh), one GPU per server.
-# Second server: GPU=2 PORT=8001 scripts/serve_vllm.sh start.
+# Second server: GPU=2 PORT=8001 scripts/serve_vllm.sh start. GPU_MEM_UTIL=0.58 for a smaller share next to other jobs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MM="${MAMBA_EXE:-$HOME/.local/bin/micromamba}"
@@ -23,7 +23,7 @@ case "${1:-}" in
     # VLLM_API_KEY is read from the environment by vllm serve (keeps it out of argv / ps)
     CUDA_VISIBLE_DEVICES="$GPU" nohup "$MM" run -n vllm vllm serve "$MODEL" \
       --served-model-name "$NAME" --host 127.0.0.1 --port "$PORT" \
-      --max-model-len 8192 --gpu-memory-utilization 0.90 \
+      --max-model-len "${MAX_MODEL_LEN:-8192}" --gpu-memory-utilization "${GPU_MEM_UTIL:-0.90}" \
       --limit-mm-per-prompt '{"image": 0}' >> $LOG 2>&1 &
     echo $! > $PIDFILE
     echo "[vllm] starting on GPU $GPU, 127.0.0.1:$PORT (pid $(cat $PIDFILE)); waiting for /v1/models (loading takes minutes)"

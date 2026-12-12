@@ -145,23 +145,12 @@ NEXT_STEPS = [
     "**Author disambiguation beyond OpenAlex**: author groups now join papers that share an OpenAlex person (or an "
     "ORCID); OpenAlex itself sometimes splits one person or merges two, so check common names against institutions "
     "(ROR) and co-authors.",
-    "**Grounded contexts (a second pass over the round-1 outputs)**: the conditions and cell types the model wrote "
-    "are free text (`locx:FreeTextContext`), while GOA states its contexts as an RO relation plus a term "
-    "(`locx:GOAContext`, e.g. *part of* CL neuron). A second pass, without re-running extraction, would ground "
-    "each distinct context text: a dictionary proposes candidate terms from GO biological process, CL, Cellosaurus, "
-    "UBERON and ChEBI, and the local model, shown the sentence, picks a candidate ID (it never writes one), the "
-    "relation, and whether the text is a context at all (e.g. 'phosphorylated' is a protein state, not a "
-    "condition). The result becomes the same context parts GOA uses, recorded as its own activity. A second model "
-    "would judge a sample to measure the quality. Then claims and GOA rows with the same location can be compared "
-    "under the same context, and context-dependent conflicts (§5) told apart from real ones.",
     "**Remaining name errors**: viral and other non-human proteins with human gene symbols (HIV-1 Tat → TAT), and "
     "triggers credited with the movement they cause (TNF → NF-κB); extend the synonym layer with an organism / "
     "'not a human protein' reading and a 'who moves' check.",
     "**Evidence-aware curation suggestions**: rank the upgrade candidates (literature support for GOA rows without "
     "experimental evidence) and conflicts with weak GOA evidence for curators; export them with their "
     "provenance.",
-    "**Qualifier-aware verdicts**: GOA's 'NOT is_active_in' is not 'NOT located_in' (e.g. nuclear PD-L1); only "
-    "NOT located_in rows should make a conflict, others a softer flag.",
     "**Organism-aware evidence**: use the per-claim organism field to mark claims from animal studies as weaker, "
     "orthology-like evidence for the human protein (like GOA's ISO code); check the field against PubTator's "
     "species annotations first, since nothing verifies it yet and about half of the claims state no organism.",
@@ -175,6 +164,84 @@ NEXT_STEPS = [
     "**Abstract-level claims** (protein and location in different sentences), compared with sentence-level claims.",
     "**Demo speed**: fetch the all-assertions table as TSV and warm the cache on start (first-load times in `reports/demo_check.json`).",
 ]
+
+
+# --- contexts ---------------------------------------------------------------------------------------
+def contexts_section() -> list[str]:
+    """Context categories, disagreement types, grounding to CL / UBERON / Cellosaurus and the comparison with GOA's
+    contexts, from the runs' run.json, reports/context_eval.json, reports/grounding_eval.json,
+    reports/context_goa.json and live queries."""
+    if not (REPORTS / "context_goa.json").exists():
+        return []
+    goa = J("context_goa.json")
+    cdir = DATA / "contexts" / goa["run"]
+    cat = json.loads(next(cdir.glob("ctxcat-all_*/run.json")).read_text())
+    grd = json.loads((cdir / "grounding" / goa["context_grounding_run"] / "run.json").read_text())
+    cand = json.loads((cdir / "grounding" / "candidates_stats.json").read_text())
+    ce, ge = J("context_eval.json"), J("grounding_eval.json")
+    md = ["## 10. Contexts", "",
+          f"The conditions and cell sources the model wrote with each claim are free text. Two passes over them, "
+          f"without re-running extraction, both with {cat['model']} and recorded as their own activities.", ""]
+    n = sum(cat["categories"].values())
+    md += [f"**Categories.** Every distinct context text ({n:,}) gets one of 15 categories (`locx:ContextCategory`; "
+           f"run `{cat['class_run']}`, prompt {cat['prompt_version']}, {cat['wall_s'] / 3600:.1f} h):", ""]
+    md += table(["category", "texts", "share"],
+                [[k.replace("_", " "), f"{v:,}", pct(v / n)] for k, v in sorted(cat["categories"].items(), key=lambda x: -x[1])])
+    a, w, u = ce["agreement"], ce["agreement_weighted_by_claims"], ce["agreement_unambiguous"]
+    md += ["", f"Evaluation (rubric written before sampling, `reports/context_eval_rubric.md`; {ce['n']} texts, 10 per "
+           f"category, judged blind): same category {pct(a['exact'])}, same decision on whether the context is a "
+           f"condition {pct(a['counting'])}; weighted by claims {pct(w['exact'])} / {pct(w['counting'])}; on the "
+           f"{u['n']} unambiguous texts {pct(u['exact'])} / {pct(u['counting'])}. A second judge agreed with the first "
+           f"on {pct(ce['second_judge']['agreement'])} of {ce['second_judge']['n']}.", ""]
+    dis = defaultdict(dict)
+    for r in fuseki.select((QUERIES / "report_disagreement_types.rq").read_text()):
+        dis[r["outcome"]][r["type"]] = int(r["n"])
+    types = ["ContextSpecific", "PerturbationOnly", "Unexplained"]
+    md += ["**Disagreement types** (`queries/verdicts_03_disagreement.ru`): for conflicting and novel assertions, whether "
+           "every valid claim behind them states a condition (context specific; perturbation only when every one is a "
+           "perturbation) or at least one states none (unexplained):", ""]
+    md += table(["verdict", "context specific", "perturbation only", "unexplained"],
+                [[o] + [f"{dis[o].get(t, 0):,}" for t in types] for o in ("Conflicting", "Novel")])
+    qm = sum(d.get("QualifierMismatch", 0) for d in dis.values())
+    md += ["", f"Qualifier mismatch (a GOA NOT row whose relation is not a location relation, e.g. NOT is active in; "
+           f"not counted as a conflict): {qm} assertions.", ""]
+    rows = fuseki.select((QUERIES / "report_context_grounding.rq").read_text())
+    by = defaultdict(lambda: defaultdict(int))
+    for r in rows:
+        for k in ("contexts", "grounded", "terms"):
+            by[r["ontology"]][f"{r['method']}_{k}"] += int(r[k])
+    md += [f"**Grounding** (cell types → CL, tissues and organs → UBERON, cell lines → Cellosaurus). A dictionary "
+           f"proposes candidate terms for each distinct text; an exact name match is taken as is, otherwise the model, "
+           f"shown the sentence, picks candidates by number (it never writes an ID) or none. Model run "
+           f"`{grd['run']}` ({grd['n_texts']:,} texts, {grd['wall_s'] / 3600:.1f} h). Each chosen term becomes a "
+           f"`locx:GroundedContext` with one part (*part of* the term), like a GOA context part:", ""]
+    md += table(["ontology", "distinct texts", "exact match", "model", "no match", "grounded contexts (exact / model)",
+                 "distinct terms (exact / model)"],
+                [[o, f"{cand[o]['texts']:,}", f"{cand[o]['decision']['exact']:,}", f"{cand[o]['decision']['model']:,}",
+                  f"{cand[o]['decision']['no_match']:,}",
+                  f"{by[o]['ExactGrounding_grounded']:,} / {by[o]['CandidateChoice_grounded']:,}",
+                  f"{by[o]['ExactGrounding_terms']:,} / {by[o]['CandidateChoice_terms']:,}"] for o in ("CL", "UBERON", "Cellosaurus")])
+    wt = ge["with_terms"]
+    md += ["", f"Evaluation (`reports/grounding_eval_rubric.md`; {ge['texts']} texts, judged blind): on the "
+           f"{wt['texts']} with terms, same term set {pct(wt['exact_agreement'])}, term precision "
+           f"{pct(wt['term_precision'])}, term recall {pct(wt['term_recall'])} (share of the judge's terms the system "
+           f"also chose); 'none' correct on {pct(ge['none_precision'])} of {ge['none_texts']}. By ontology: "
+           + ", ".join(f"{o} {pct(d['term_precision'])} precision ({d['texts']} texts)" for o, d in ge["by_ontology"].items())
+           + f". A second judge chose the same set on {pct(ge['second_judge']['same_set'])} of {ge['second_judge']['n']}.", ""]
+    g, o_ = goa["goa_side"], goa["our_side"]
+    lk = goa["matched_assertions_by_best_link"]
+    md += [f"**Compared with GOA's contexts** (`{goa['rule']}`, official CL and UBERON releases, is_a and part_of): "
+           f"a grounded context and a GOA context part of the same statement (same protein, location link and polarity) "
+           f"are linked as same, GOA narrower or GOA broader. Of the {goa['assertions_linked_to_goa']:,} assertions "
+           f"linked to GOA rows, {g['assertions_with_goa_cell_or_tissue_context']:,} have a GOA row with a cell type or "
+           f"tissue context; we ground a cell type or tissue for {g['of_which_we_ground_a_cell_or_tissue']:,} of them "
+           f"and the two match for {g['of_which_matched']:,} "
+           f"({pct(g['of_which_matched'] / g['of_which_we_ground_a_cell_or_tissue'])}): {lk['same']:,} same term, "
+           f"{lk['goa_narrower']:,} GOA narrower, {lk['goa_broader']:,} GOA broader (best link per assertion). From our "
+           f"side, {o_['assertions_with_grounded_cell_or_tissue']:,} assertions have a grounded cell type or tissue, "
+           f"{o_['of_which_linked_to_goa']:,} of them linked to GOA. {goa['distinct_term_pairs']:,} distinct term pairs "
+           "in `reports/context_goa_pairs.tsv`.", ""]
+    return md
 
 
 # --- worked examples --------------------------------------------------------------------------------
@@ -358,7 +425,10 @@ def main():
         md += [f"**Reasoning** ({rs['reasoner']}): {rs['inferred_graph_triples']:,} inferred triples in "
                f"`urn:locx:graph:inferred`; consistency checks over all data ("
                + ", ".join(f"{k.replace('reason_', '').replace('_', ' ')} {v['violations']}" for k, v in rs["consistency"].items())
-               + f"): {'consistent' if rs['consistent'] else 'NOT consistent'}.", ""]
+               + f"): {'consistent' if rs['consistent'] else 'NOT consistent'}. Closed-world completeness (every "
+               "member of a class has the values its class requires, like a SHACL shape; reported, not a consistency "
+               "check): " + ", ".join(f"{v['violations']} rows" for v in rs.get("completeness", {}).values())
+               + f". Full run {rs['seconds'] / 3600:.1f} h.", ""]
 
     md += ["## 2. Corpus", ""]
     rows = []
@@ -504,7 +574,8 @@ def main():
            "Picked by a fixed rule: valid 'finding' mentions without coreference warnings, strongest support first "
            "(author groups, then papers), three different proteins per verdict. Known errors are noted, not skipped.", ""]
     md += worked_examples(rid, claims, stats, papers, notes)
-    md += ["## 10. Next steps (not built)", ""] + [f"- {x}" for x in NEXT_STEPS] + [""]
+    md += contexts_section()
+    md += ["## 11. Next steps (not built)", ""] + [f"- {x}" for x in NEXT_STEPS] + [""]
     (REPORTS / "progress_stats.md").write_text("\n".join(md) + "\n")
     print(f"[report] reports/progress_stats.md ({len(md)} lines), figures: {', '.join(fig_files)}")
 

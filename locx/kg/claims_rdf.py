@@ -59,9 +59,27 @@ TERMS = ("locx:Claim", "locx:Assertion", "locx:Authorship", "locx:evidenceSenten
          "locx:authorName", "locx:affiliation", "locx:orcid", "locx:query", "fabio:JournalArticle", "fabio:Journal",
          "c4o:GlobalCitationCount", "c4o:BibliographicInformationSource", "oa:SpecificResource",
          "oa:TextPositionSelector", "oa:TextQuoteSelector", "prov:Collection", "foaf:Person", "foaf:Organization",
-         "locx:ExtractionRun", "locx:CorpusBuilding", "locx:FreeTextContext", "locx:hasContext", "locx:contextText",
-         "locx:contextKind")
+         "locx:ExtractionRun", "locx:CorpusBuilding", "locx:FreeTextContext", "locx:hasContext", "locx:contextText")
 
+
+
+def claim_paths(rid, claims):
+    """(claim, IRI path) in file order: claim/<run>/<pmid>/<k>, k counting the claims of each paper from 1."""
+    k_per_pmid = Counter()
+    for cl in claims:
+        k_per_pmid[cl["pmid"]] += 1
+        yield cl, f"claim/{rid}/{cl['pmid']}/{k_per_pmid[cl['pmid']]}"
+
+
+NO_VALUE = "not_stated"   # the extraction schema's token for "no value" (as for organism and method)
+
+
+def context_texts(cl):
+    """[(n, kind, text)]: a claim's conditions, then its cell type, as numbered free-text contexts (context1, ...);
+    the schema's no-value token is not a context."""
+    texts = [("condition", t) for t in cl["conditions"]] + ([("cell_type", cl["cell_type"])] if cl["cell_type"] else [])
+    texts = [(k, t) for k, t in texts if t and t.strip() and t.strip() != NO_VALUE]
+    return [(n, k, t) for n, (k, t) in enumerate(texts, 1)]
 
 def iri(path: str) -> str:
     return f"<{LOCX}{path}>"
@@ -85,10 +103,9 @@ def block(subject: str, pairs) -> str:
 
 
 def invalidating() -> set[str]:
-    """Tokens of the quality flags the ontology marks as invalidating (locx:invalidates true)."""
-    g = O.graph()
-    inv = O.expand("locx:invalidates")
-    return {tok for tok, v in O.values("QualityFlag").items() if (rdflib.URIRef(v), inv, rdflib.Literal(True)) in g}
+    """Tokens of the quality flags the ontology types as invalidating (locx:InvalidatingFlag)."""
+    inv = set(O.members("InvalidatingFlag"))
+    return {tok for tok, v in O.values("QualityFlag").items() if v in inv}
 
 
 # --- papers --------------------------------------------------------------------------------------------------------
@@ -254,12 +271,9 @@ def run_ttl(meta, claims, cands, path):
                             ("locx:inputSha256", lit(meta["input_sha256"])),
                             ("locx:gpu", integer(meta["gpu"]))]))
         f.write(block(agent, [("a", "prov:SoftwareAgent"), ("rdfs:label", lit(meta["model"])),
-                              ("locx:servedName", lit(meta["served_name"])),
                               ("locx:servedBy", lit(f"vLLM {meta['vllm_version']} (pip)"))]))
-        k_per_pmid = Counter()
-        for cl in claims:
-            k_per_pmid[cl["pmid"]] += 1
-            m = iri(f"claim/{rid}/{cl['pmid']}/{k_per_pmid[cl['pmid']]}")
+        for cl, path in claim_paths(rid, claims):
+            m = iri(path)
             if cl["location"]["go_id"]:   # the claim's location: an individual typed with the GO class (no punning)
                 f.write(block(m[:-1] + "/location>", [("a", go_iri(cl["location"]["go_id"]))]))
             claim_iri[cl["claim_id"]] = m
@@ -285,16 +299,13 @@ def run_ttl(meta, claims, cands, path):
                      ("locx:polarity", O.ttl("Polarity", cl["polarity"])), ("locx:certainty", O.ttl("Certainty", cl["certainty"])),
                      ("locx:sourceType", O.ttl("SourceType", cl["source_type"])),
                      ("locx:organism", O.ttl("Organism", cl["organism"])), ("locx:method", O.ttl("Method", cl["method"])),
-                     ("locx:duplicateCount", integer(cl["duplicate_count"])),
-                     ("locx:valid", boolean(cl["valid"])), ("locx:repairRound", integer(0))]
+                     ("locx:valid", boolean(cl["valid"]))]
             pairs += [("locx:proteinMention", lit(t)) for t in prot_txt]
             pairs += [("locx:locationMention", lit(t)) for t in loc_txt]
-            # the sentence's conditions and cell type as free-text contexts (kind from the ontology's ContextKind)
-            texts = [("condition", t) for t in cl["conditions"]] + ([("cell_type", cl["cell_type"])] if cl["cell_type"] else [])
-            for n, (kind, t) in enumerate(texts, 1):
+            # the sentence's conditions and cell type as free-text contexts (what each describes: its category, graph contexts)
+            for n, _, t in context_texts(cl):
                 ctx = m[:-1] + f"/context{n}>"
-                f.write(block(ctx, [("a", "locx:FreeTextContext"), ("locx:contextKind", O.ttl("ContextKind", kind)),
-                                    ("locx:contextText", lit(t))]))
+                f.write(block(ctx, [("a", "locx:FreeTextContext"), ("locx:contextText", lit(t))]))
                 pairs.append(("locx:hasContext", ctx))
             pairs += [("locx:flag", O.ttl("QualityFlag", fl)) for fl in cl["flags"]]
             if cl["valid"]:

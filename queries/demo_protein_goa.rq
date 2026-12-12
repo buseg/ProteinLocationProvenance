@@ -15,9 +15,11 @@ WHERE {
                                      OPTIONAL { ?g locx:assignedBy/foaf:name ?assignedBy } }
   GRAPH <urn:locx:graph:ro>        { ?rel rdfs:label ?qualifier . }       # RO's label, e.g. "located in"
   GRAPH <urn:locx:graph:eco>       { ?eco rdfs:label ?evidence . }        # ECO's label
-  OPTIONAL { GRAPH <urn:locx:graph:ontology> { ?category locx:ecoRoot ?root ; locx:token ?evGroup .
-    FILTER NOT EXISTS { ?category locx:ecoExcludedRoot ?x . GRAPH <urn:locx:graph:eco> { ?eco rdfs:subClassOf* ?x } } }
-    GRAPH <urn:locx:graph:eco> { ?eco rdfs:subClassOf* ?root } }   # GO evidence category (ECO hierarchy + locx ontology)
+  OPTIONAL { GRAPH <urn:locx:graph:ontology> { ?category locx:evidenceClass ?cls ; locx:token ?evGroup . }
+             GRAPH <urn:locx:graph:inferred> { ?g a ?cls }
+             FILTER NOT EXISTS { GRAPH <urn:locx:graph:ontology> { ?c2 locx:evidenceClass ?cls2 . ?cls2 rdfs:subClassOf+ ?cls . }
+                                 GRAPH <urn:locx:graph:inferred> { ?g a ?cls2 } } }
+  # GO evidence category: the most specific category whose class of GOA rows (defined over ECO, filled by the reasoner) holds the row
   BIND (?pol = locx:Absent AS ?negated)
   FILTER NOT EXISTS { GRAPH <urn:locx:graph:eco> { ?eco obo:ECO_9000002 "ND" } }
   GRAPH <urn:locx:graph:go>        { ?term rdfs:label ?label . }

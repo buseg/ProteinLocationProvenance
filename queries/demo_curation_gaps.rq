@@ -7,8 +7,9 @@ PREFIX up:       <http://purl.uniprot.org/core/>
 SELECT ?a ?symbol ?label ?polarity ?verdict ?nGroups ?nFinding ?nPapers ?yearFirst ?yearLast ?context
 WHERE {
   GRAPH <urn:locx:graph:support> { ?sp locx:about ?a ; locx:nPapers ?nPapers ; locx:nGroups ?nGroups ;
-        locx:nPapersFinding ?nFinding ; locx:contextDependent ?context .
+        locx:nPapersFinding ?nFinding .
     OPTIONAL { ?sp locx:yearFirst ?yearFirst ; locx:yearLast ?yearLast } }
+  BIND (EXISTS { GRAPH <urn:locx:graph:inferred> { ?a a locx:ContextDependentAssertion } } AS ?context)   # defined class, filled by the reasoner
   FILTER (?nGroups >= %MIN_GROUPS%)
   GRAPH <urn:locx:graph:verdicts> { ?vd locx:about ?a ; locx:outcome ?verdict . FILTER (?verdict IN (locx:Novel, locx:Refinement)) }
   GRAPH <urn:locx:graph:assertions> { ?a locx:protein ?protein ; locx:location/rdf:type ?term ; locx:polarity ?polarity . }

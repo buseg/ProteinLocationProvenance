@@ -1,5 +1,5 @@
 # Demo / Assertion detail: every valid claim of the assertion with its sentence (Web Annotation quote), paper,
-# author group (support graph), its free-text contexts (condition, cell type) and the labels of its values (locx ontology)
+# author group (support graph), its free-text contexts (cell sources by category: cell line, cell type, tissue ...; conditions: every other category) and the labels of its values (locx ontology)
 PREFIX rdfs:     <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX locx:     <http://example.org/locx/>
 PREFIX prov:     <http://www.w3.org/ns/prov#>
@@ -17,9 +17,13 @@ WHERE {
     ?m locx:evidenceSentence/oa:hasSelector/oa:exact ?sentence .
     OPTIONAL { ?m locx:proteinMention ?proteinMention }
     OPTIONAL { ?m locx:locationMention ?locationMention }
-    OPTIONAL { ?m locx:hasContext ?ct . ?ct locx:contextKind locx:CellTypeText ; locx:contextText ?cellType }
-    OPTIONAL { ?m locx:hasContext ?cc . ?cc locx:contextKind locx:ConditionText ; locx:contextText ?condition }
   }
+  OPTIONAL { GRAPH <%RUN_GRAPH%> { ?m locx:hasContext ?ct . ?ct locx:contextText ?cellType }
+             GRAPH <urn:locx:graph:contexts> { ?ct locx:contextCategory ?ctCat }
+             GRAPH <urn:locx:graph:ontology> { ?ctCat a locx:CellSourceCategory } }      # cell line, cell type, tissue ...
+  OPTIONAL { GRAPH <%RUN_GRAPH%> { ?m locx:hasContext ?cc . ?cc locx:contextText ?condition }
+             GRAPH <urn:locx:graph:contexts> { ?cc locx:contextCategory ?ccCat }
+             FILTER NOT EXISTS { GRAPH <urn:locx:graph:ontology> { ?ccCat a locx:CellSourceCategory } } }   # any other category
   # labels of our values; "not stated" values are left out
   OPTIONAL { GRAPH <urn:locx:graph:ontology> { ?methodValue rdfs:label ?method . FILTER (?methodValue != locx:MethodNotStated) } }
   OPTIONAL { GRAPH <urn:locx:graph:ontology> { ?organismValue rdfs:label ?organism . FILTER (?organismValue != locx:OrganismNotStated) } }

@@ -1,0 +1,15 @@
+# Report (make report): grounded contexts per ontology and grounding method. A free-text context (cell type, cell
+#   line, tissue) is grounded as one locx:GroundedContext per chosen term, with one part (part of the term).
+#   ?contexts = distinct free-text contexts, ?grounded = grounded contexts, ?terms = distinct terms.
+PREFIX locx: <http://example.org/locx/>
+SELECT ?ontology ?method (COUNT(DISTINCT ?ftc) AS ?contexts) (COUNT(DISTINCT ?gc) AS ?grounded) (COUNT(DISTINCT ?t) AS ?terms)
+WHERE {
+  GRAPH <urn:locx:graph:context-groundings> {
+    ?ftc locx:groundedAs ?gc .
+    ?gc locx:contextGroundingMethod ?m ; locx:contextPart/locx:contextTerm ?t .
+  }
+  BIND (IF(CONTAINS(STR(?t), "/CL_"), "CL", IF(CONTAINS(STR(?t), "/UBERON_"), "UBERON", "Cellosaurus")) AS ?ontology)
+  BIND (STRAFTER(STR(?m), "http://example.org/locx/") AS ?method)
+}
+GROUP BY ?ontology ?method
+ORDER BY ?ontology ?method

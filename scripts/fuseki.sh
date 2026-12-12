@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Fuseki without Docker: build (download + verify) | up | down | status. Run from anywhere.
+# Heap: 64 GB by default (8 GB was nearly full during reasoning); override with JVM_ARGS=-Xmx...
 set -euo pipefail
 cd "$(dirname "$0")/.."
 FUSEKI_VERSION=6.2.0
@@ -32,7 +33,7 @@ case "${1:-}" in
       || { echo "[fuseki] set FUSEKI_ADMIN_PASSWORD in .env"; exit 1; }
     mkdir -p $BASE data/fuseki/databases logs
     ( umask 077; sed "s|\${FUSEKI_ADMIN_PASSWORD}|$FUSEKI_ADMIN_PASSWORD|" docker/fuseki/shiro.ini.template > $BASE/shiro.ini )
-    FUSEKI_BASE=$PWD/$BASE JVM_ARGS="${JVM_ARGS:--Xmx8g}" nohup $DIST/fuseki-server \
+    FUSEKI_BASE=$PWD/$BASE JVM_ARGS="${JVM_ARGS:--Xmx64g}" nohup $DIST/fuseki-server \
       --config=docker/fuseki/config.ttl --shiro=$BASE/shiro.ini --localhost --port "$PORT" \
       >> $LOG 2>&1 &
     echo $! > $PIDFILE

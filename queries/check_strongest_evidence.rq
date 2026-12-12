@@ -1,0 +1,29 @@
+# Check after a change to the strongest-evidence rule (queries/verdicts_02_rules.ru): the category the rule's current
+# definition gives every verdict with GOA rows behind it, next to the one stored in graph verdicts. Rows where they
+# differ; expected: none.
+PREFIX rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+PREFIX locx: <http://example.org/locx/>
+SELECT ?v ?stored ?now
+WHERE {
+  { SELECT ?v (MIN(?rank) AS ?best) WHERE {
+      GRAPH <urn:locx:graph:verdicts>  { ?v locx:goaMatch ?g . }
+      GRAPH <urn:locx:graph:goa-human> { ?g locx:evidence/rdf:type ?ev . }
+      GRAPH <urn:locx:graph:ontology>  { ?c locx:evidenceClass ?cls ; locx:evidenceRank ?rank .
+                                         ?cls owl:equivalentClass/owl:intersectionOf/rdf:rest*/rdf:first ?r .
+                                         ?r owl:onProperty locx:evidence ; owl:someValuesFrom ?d .
+                                         OPTIONAL { ?d owl:unionOf/rdf:rest*/rdf:first ?m } BIND (COALESCE(?m, ?d) AS ?root) }
+      GRAPH <urn:locx:graph:eco>       { ?ev rdfs:subClassOf* ?root . }
+      FILTER NOT EXISTS {
+        GRAPH <urn:locx:graph:ontology> { ?c2 locx:evidenceClass ?cls2 . ?cls2 rdfs:subClassOf+ ?cls .
+                                          ?cls2 owl:equivalentClass/owl:intersectionOf/rdf:rest*/rdf:first ?r2 .
+                                          ?r2 owl:onProperty locx:evidence ; owl:someValuesFrom ?d2 .
+                                          OPTIONAL { ?d2 owl:unionOf/rdf:rest*/rdf:first ?m2 } BIND (COALESCE(?m2, ?d2) AS ?root2) }
+        GRAPH <urn:locx:graph:eco>      { ?ev rdfs:subClassOf* ?root2 . }
+      }
+    } GROUP BY ?v }
+  GRAPH <urn:locx:graph:ontology> { ?now locx:evidenceRank ?best . }
+  OPTIONAL { GRAPH <urn:locx:graph:verdicts> { ?v locx:strongestEvidence ?stored } }
+  FILTER (!BOUND(?stored) || ?stored != ?now)
+}

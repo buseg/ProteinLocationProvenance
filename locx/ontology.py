@@ -95,5 +95,10 @@ def annotated(prop: str) -> list[str]:
     return sorted(str(s) for s, o in graph().subject_objects(p) if o.toPython() is True)
 
 
+def members(cls: str) -> list[str]:
+    """Individuals the ontology types with a class (e.g. the values that are condition categories)."""
+    return sorted(str(s) for s in graph().subjects(RDF.type, _cls(cls)))
+
+
 def version() -> str:
     return str(graph().value(LOCX.ontology, OWL.versionInfo))

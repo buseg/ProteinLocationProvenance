@@ -1,0 +1,9 @@
+# Every valid claim with a free-text context grounded to a CL (cell type) or UBERON (tissue, organ) term, with the
+# assertion the claim makes. One row per claim and grounded term.
+PREFIX locx: <http://example.org/locx/>
+SELECT ?assertion ?claim ?term
+WHERE {
+  GRAPH <%RUN_GRAPH%> { ?claim locx:asserts ?assertion ; locx:hasContext ?ftc . }
+  GRAPH <urn:locx:graph:context-groundings> { ?ftc locx:groundedAs ?gc . ?gc locx:contextPart/locx:contextTerm ?term . }
+  FILTER (STRSTARTS(STR(?term), "http://purl.obolibrary.org/obo/CL_") || STRSTARTS(STR(?term), "http://purl.obolibrary.org/obo/UBERON_"))
+}

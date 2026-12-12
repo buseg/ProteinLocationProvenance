@@ -81,19 +81,33 @@ def groups(pmids, people) -> tuple[dict, dict]:
     return out, linked
 
 
+
+def context_rule(run_id):
+    """claim -> True when one of its free-text contexts has a condition category (locx:ConditionCategory in the
+    ontology), using the active context classification (config extract.context_class_run)."""
+    from locx.extract.context_categories import run_dir, text_id
+    from locx.kg.claims_rdf import context_texts
+    cr = CFG["extract"].get("context_class_run")
+    if not cr:
+        sys.exit("[support] set extract.context_class_run in config.yaml (a finished context classification)")
+    cat = {r["id"]: r["category"] for r in read_jsonl(run_dir(run_id) / cr / "categories.jsonl")}
+    counting = {t for t, i in O.values("ContextCategory").items() if i in set(O.members("ConditionCategory"))}
+    return lambda c: any(cat.get(text_id(k, t)) in counting for _, k, t in context_texts(c))
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run-id", default=CFG["extract"]["main_run"])
     ap.add_argument("--replace", action="store_true")
     a = ap.parse_args()
     for t in ("locx:Support", "locx:AuthorGroup", "locx:SupportComputation", "locx:about", "locx:includesPaper", "locx:linkedBy",
-              "locx:contextDependent", "locx:nClaims"):
+              "locx:nClaims"):
         O.term(t)
     t0 = time.time()
     n = fuseki.count(S)
     if n and not a.replace:
         sys.exit(f"[support] {S} already has {n} triples; rerun with --replace to rebuild it")
     claims = [c for c in read_jsonl(RUNS / a.run_id / "claims_final.jsonl") if c["valid"]]
+    counts_as_context = context_rule(a.run_id)
     papers = {p["pmid"]: p for p in read_jsonl(INTERIM / "papers.jsonl")}
     records = json.loads((INTERIM / "epmc_records.json").read_text())
     people, n_same = paper_people()
@@ -122,7 +136,7 @@ def main():
              "n_papers_finding": len({c["pmid"] for c in cs if c["source_type"] == "finding"}),
              "n_papers_background": len({c["pmid"] for c in cs if c["source_type"] == "background"}),
              "n_papers_hedged": len({c["pmid"] for c in cs if c["certainty"] == "hedged"}),
-             "context": any(c["conditions"] for c in cs),
+             "context": any(counts_as_context(c) for c in cs),
              "year_first": min(years) if years else None, "year_last": max(years) if years else None,
              "n_journals": len(journals), "sum_citations": sum(papers[p].get("cited_by") or 0 for p in pm),
              "methods": sorted({c["method"] for c in cs} - {"not_stated"}),
@@ -139,9 +153,9 @@ def main():
                    f"locx:nPapersBackground {integer(s['n_papers_background'])} ; "
                    f"locx:nPapersHedged {integer(s['n_papers_hedged'])} ; "
                    f"locx:nOpposingPapers {integer(s['n_opposing_papers'])} ; locx:nJournals {integer(s['n_journals'])} ; "
-                   f"locx:sumCitations {integer(s['sum_citations'])} ; "
-                   + (f"locx:yearFirst {integer(s['year_first'])} ; locx:yearLast {integer(s['year_last'])} ; " if years else "")
-                   + f"locx:contextDependent {'true' if s['context'] else 'false'} .")
+                   f"locx:sumCitations {integer(s['sum_citations'])}"
+                   + (f" ; locx:yearFirst {integer(s['year_first'])} ; locx:yearLast {integer(s['year_last'])}" if years else "")
+                   + " .")   # context-dependent: the defined class locx:ContextDependentAssertion (reasoner)
         for gi in sorted(set(g.values())):
             members = [p for p in pm if g[p] == gi]
             ttl.append(f"<{LOCX}authorGroup/{k}/g{gi}> a locx:AuthorGroup ; locx:about {a_iri} ; "

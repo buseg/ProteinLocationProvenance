@@ -1,0 +1,12 @@
+# make reason, consistency (OWL 2 RL cls-maxc1): a member of a class that may have no value for a property
+# (rdfs:subClassOf [owl:onProperty p ; owl:maxCardinality 0], e.g. a novel verdict rests on no GOA row) that has one.
+# Expected: no rows.
+PREFIX owl:  <http://www.w3.org/2002/07/owl#>
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?x ?c ?p ?y
+WHERE {
+  GRAPH <urn:locx:graph:ontology> { ?c rdfs:subClassOf ?r . ?r owl:onProperty ?p ; owl:maxCardinality ?n . FILTER (?n = 0) }
+  GRAPH ?g1 { ?x a ?c }
+  GRAPH ?g2 { ?x ?p ?y }
+}
+LIMIT 100

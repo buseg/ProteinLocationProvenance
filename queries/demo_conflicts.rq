@@ -9,7 +9,8 @@ SELECT ?a ?symbol ?label ?polarity ?nGroups ?nPapers ?context
        (GROUP_CONCAT(DISTINCT CONCAT(IF(?gpol = locx:Absent, "NOT ", ""), ?q, " ", ?glabel, " [", ?ev, "]"); separator="; ") AS ?goa)
 WHERE {
   GRAPH <urn:locx:graph:verdicts>  { ?vd locx:about ?a ; locx:outcome locx:Conflicting ; locx:goaMatch ?g . }
-  GRAPH <urn:locx:graph:support>   { ?sp locx:about ?a ; locx:nGroups ?nGroups ; locx:nPapers ?nPapers ; locx:contextDependent ?context . }
+  GRAPH <urn:locx:graph:support>   { ?sp locx:about ?a ; locx:nGroups ?nGroups ; locx:nPapers ?nPapers . }
+  BIND (EXISTS { GRAPH <urn:locx:graph:inferred> { ?a a locx:ContextDependentAssertion } } AS ?context)   # defined class, filled by the reasoner
   GRAPH <urn:locx:graph:assertions> { ?a locx:protein ?protein ; locx:location/rdf:type ?term ; locx:polarity ?polarity . }
   { SELECT ?protein (MIN(?s) AS ?symbol) WHERE {   # gene symbol (UniProt: up:encodedBy -> skos:prefLabel)
       GRAPH <urn:locx:graph:uniprot-human> { ?protein up:encodedBy/skos:prefLabel ?s . } } GROUP BY ?protein }

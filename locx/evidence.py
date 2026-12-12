@@ -1,4 +1,4 @@
-"""GO evidence categories as the code sees them, read from the locx ontology (section 9: the GO guide's categories
+"""GO evidence categories as the code sees them, read from the locx ontology (locx:EvidenceCategory: the GO guide's categories
 defined over ECO classes, with our strength rank). No code tables here: a GOA row's category is computed in SPARQL
 from its ECO term (queries/verdicts_02_rules.ru); the report and demo use these labels and ranks.
 """

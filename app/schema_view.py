@@ -10,6 +10,7 @@ import streamlit as st
 import data as D
 
 REPORTS = Path(__file__).resolve().parents[1] / "reports"
+WEBVOWL = Path(__file__).resolve().parents[1] / "data" / "webvowl" / "locx_webvowl.html"   # make webvowl
 PREFIX_LINE = " · ".join(f"{p}: {ns}" for p, ns in D.NAMESPACES.items() if p not in ("rdf", "rdfs", "owl", "xsd"))
 
 
@@ -98,3 +99,27 @@ def schema_page(ctx):
         first = first or c["example_subject"]
 
     lookup(ctx, first or "uniprot:P04637")
+
+
+@st.cache_data(show_spinner=False)
+def webvowl_page(mtime: float) -> str:
+    return WEBVOWL.read_text(encoding="utf-8")
+
+
+def ontology_page(ctx):
+    st.title("The locx ontology")
+    if not WEBVOWL.exists():
+        st.error("data/webvowl/locx_webvowl.html is missing: run `make webvowl` on the server.")
+        return
+    st.caption("WebVOWL view of `ontology/locx.owl.ttl` without its imports (GO, ECO, RO and UniProt core would add "
+               "some 50,000 classes; the outside classes and properties the ontology uses appear as external nodes, "
+               "dark blue). Circles are classes, labelled arrows are object properties, labelled arrows to yellow "
+               "boxes are datatype properties, dashed arrows are subclass links; the small circles with symbols are "
+               "the unions and intersections in the definitions. Drag to move, scroll to zoom, click for details. "
+               "Disjointness is hidden by default (Filter menu). Not drawn: the individuals of the value lists, "
+               "property chains and annotation properties (see `ontology/README.md`). Built by `scripts/webvowl.py` "
+               "(OWL2VOWL, WebVOWL 1.1.7).")
+    page = webvowl_page(WEBVOWL.stat().st_mtime)
+    st.iframe(page, height=820)   # our own generated page (scripts/webvowl.py)
+    st.download_button("Download this view as one HTML file (opens offline in a browser)", page.encode("utf-8"),
+                       file_name="locx_webvowl.html", mime="text/html")

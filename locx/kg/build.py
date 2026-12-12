@@ -1,11 +1,12 @@
 """M2: download GO / GOA / UniProt, build Turtle, load the reference graphs, sanity-check, write stats.
-Reference graphs: the official releases go, eco, ro and uniprot-locations loaded unmodified (locx/kg/releases.py),
+Reference graphs: the official releases go, eco, ro, cl, uberon and uniprot-locations loaded unmodified (locx/kg/releases.py),
 goa-human (GOA rows as CuratedAnnotations), uniprot-human (UniProt RDF, up: vocabulary). go_cc.py still builds the
 grounding dictionary from go-basic.obo (the same GO release).
 
-Usage: python -m locx.kg.build [--force] [--replace]
+Usage: python -m locx.kg.build [--force] [--replace] [--only cl,uberon]
   --force    rebuild Turtle files even if they exist
   --replace  allow overwriting a named graph that holds different content
+  --only     load only these official releases (graph keys), nothing else
 """
 import argparse
 import json
@@ -37,10 +38,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--replace", action="store_true")
+    ap.add_argument("--only", help="comma-separated release keys to load, e.g. cl,uberon")
     args = ap.parse_args()
+    if args.only:
+        graphs = CFG["graphs"]
+        for k in args.only.split(","):
+            n = fuseki.load(graphs[k], releases.path(k), replace=args.replace)
+            print(f"[kg] {k}: {n:,} triples in {graphs[k]} ({releases.version_iri(k)})")
+        return
 
     obo, gaf, _ = go.fetch(), goa.fetch(), uniprot.fetch()
-    files = {k: releases.path(k) for k in ("go", "eco", "ro", "uniprot_core", "uniprot_locations")}
+    files = {k: releases.path(k) for k in ("go", "eco", "ro", "cl", "uberon", "uniprot_core", "uniprot_locations")}
     files.update(goa=RDF / "goa_human_cc.ttl", uniprot=RDF / "uniprot_human.nt")
     stats = json.loads(STATS.read_text()) if STATS.exists() else {}
     if args.force or "go_cc" not in stats:
@@ -50,7 +58,7 @@ def main():
         stats["goa"] = goa_rdf.build(gaf, set(cc))
     if args.force or not files["uniprot"].exists() or "uniprot" not in stats:
         stats["uniprot"] = uniprot_rdf.build()
-    stats["releases"] = {k: releases.version_iri(k) for k in ("go", "eco", "ro")}
+    stats["releases"] = {k: releases.version_iri(k) for k in ("go", "eco", "ro", "cl", "uberon")}
     STATS.write_text(json.dumps(stats, indent=1))
 
     graphs = CFG["graphs"]
