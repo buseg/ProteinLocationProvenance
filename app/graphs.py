@@ -1,6 +1,6 @@
-"""Protein graph pages of demo v2: Conditions, Network, Timeline (+ the shared abstract popover).
+"""Protein tabs of demo v2: Conditions, Network, Timeline (+ the shared abstract popover).
 
-Each page takes a small context object from app/v2.py (cached query runner, colours, protein picker, ...) so this
+Each tab takes the chosen protein and a small context object from app/v2.py (cached query runner, colours, ...) so this
 module does not import the Streamlit script itself. Locations are the GO terms as claimed; the optional grouping uses
 the GO Consortium's goslim_agr. All text from the data is escaped before it goes into HTML.
 """
@@ -45,16 +45,10 @@ def _protein_data(ctx, acc):
     return lit_res[0], goa_res[0], [lit_res, goa_res]
 
 
-def _title(ctx, acc, opts, what):
-    p = opts[acc]
-    st.markdown(f"## {esc(p['symbol'])} · {what} <span style='font-weight:400;color:{MUTED};font-size:0.6em'>"
-                f"{esc(p.get('name', ''))} · {acc}</span>", unsafe_allow_html=True)
-
-
 def verdict_legend(colors, extra=""):
     return ("<div style='display:flex;flex-wrap:wrap;gap:4px 14px;font-size:0.85em;color:#52514e'>" + "".join(
         f"<span><span style='display:inline-block;width:10px;height:10px;border-radius:2px;background:{colors[v]};"
-        f"margin-right:5px'></span>{v}</span>" for v in D.VERDICTS[:5]) + extra + "</div>")
+        f"margin-right:5px'></span>{D.VLABEL.get(v, v)}</span>" for v in D.VERDICTS if v != "Error") + extra + "</div>")
 
 
 # --- full abstract ------------------------------------------------------------------------------------
@@ -84,13 +78,11 @@ def abstract_popover(ctx, pmid, sentences=(), key=""):
         abstract_body(ctx, pmid, sentences)
 
 
-# --- Conditions page ---------------------------------------------------------------------------------
+# --- Conditions tab ----------------------------------------------------------------------------------
 NONE = "no condition stated"
 
 
-def conditions_page(ctx, slim_toggle):
-    acc, opts, pres = ctx.picker("Protein", "condprot")
-    _title(ctx, acc, opts, "locations by condition")
+def conditions_tab(ctx, acc, opts, slim_toggle):
     st.caption("The protein in the middle; each edge points to a location the papers place it at, labelled with the "
                "condition the sentence states (treatment, stress, mutation, disease …, as the model wrote it). A plain "
                "edge = no condition stated. Edge width = papers, colour = verdict of that location; red dashed = the "
@@ -99,8 +91,13 @@ def conditions_page(ctx, slim_toggle):
     group = slim_toggle()
     lit, goa, res = _protein_data(ctx, acc)
     m_res = ctx.cached("protein_mentions", acc)
-    info = {x["term"]: x for x in lit if local(x["polarity"]) == "Present"}
-    info_abs = {x["term"]: x for x in lit if local(x["polarity"]) == "Absent"}
+    def most_papers(pol):   # one assertion per GO term (several context kinds): the one with most papers
+        out = {}
+        for x in lit:
+            if local(x["polarity"]) == pol and (x["term"] not in out or int(x["nPapers"]) > int(out[x["term"]]["nPapers"])):
+                out[x["term"]] = x
+        return out
+    info, info_abs = most_papers("Present"), most_papers("Absent")
     label = {x["term"]: x["label"] for x in lit}
     slim_res = ctx.cached("slims", tuple(sorted(label))) if group else ({}, "", 0.0)
     places = (lambda t: slim_res[0].get(t) or ["(no slim term)"]) if group else (lambda t: [label.get(t, local(t))])
@@ -203,10 +200,10 @@ def conditions_page(ctx, slim_toggle):
                         + (f" · condition: {esc('; '.join(sorted(x['conds'])))}" if x["conds"] else "")
                         + "</small></div>", unsafe_allow_html=True)
             abstract_popover(ctx, pm, [x["sentence"]], key=f"cond{i}")
-    ctx.sparql(m_res, *res, *([slim_res] if group else []), pres)
+    ctx.sparql(m_res, *res, *([slim_res] if group else []))
 
 
-# --- Network page ------------------------------------------------------------------------------------
+# --- Network tab -------------------------------------------------------------------------------------
 def _paper_groups(papers, authors):
     """Union-find over papers: same group when they share an ORCID or >= 2 author name keys."""
     parent = {p: p for p in papers}
@@ -232,9 +229,7 @@ def _paper_groups(papers, authors):
     return list(groups.values())
 
 
-def network_page(ctx):
-    acc, opts, pres = ctx.picker("Protein", "netprot")
-    _title(ctx, acc, opts, "network")
+def network_tab(ctx, acc, opts):
     st.caption("The protein, its literature assertions (edges coloured by verdict, width = papers) and its GOA "
                "annotations (grey edges, darker = stronger evidence), on the GO is_a / part_of hierarchy. Optional: the "
                "supporting papers, clustered by independent author group, and other proteins at the same locations. "
@@ -269,7 +264,7 @@ def network_page(ctx):
                      title=f"{label} ({local(t).replace('_', ':')})")
     few = len(lit) <= 14
     for x in lit:
-        t, v = x["term"], local(x["verdict"])
+        t, v = x["term"], D.VLABEL.get(local(x["verdict"]), local(x["verdict"]))
         term_node(t, x["label"], 0)
         absent = local(x["polarity"]) == "Absent"
         evg = x.get("evidence")
@@ -375,10 +370,8 @@ def network_page(ctx):
     ctx.sparql(*res, *extra, *([(hier, hq[0], hq[1])] if hq[0] else []))
 
 
-# --- Timeline page -----------------------------------------------------------------------------------
-def timeline_page(ctx):
-    acc, opts, pres = ctx.picker("Protein", "timeprot")
-    _title(ctx, acc, opts, "timeline")
+# --- Timeline tab ------------------------------------------------------------------------------------
+def timeline_tab(ctx, acc, opts):
     lit, goa, res = _protein_data(ctx, acc)
     yr_res = ctx.cached("protein_years", acc)
     st.caption("When papers reported each location (dots, size = papers that year, colour = verdict) and when GOA "
@@ -393,7 +386,7 @@ def timeline_page(ctx):
         if not x or local(x["polarity"]) != "Present":
             continue
         rows.append({"location": x["label"], "year": int(r["year"]), "papers": int(r["papers"]),
-                     "verdict": local(x["verdict"]), "source": "papers"})
+                     "verdict": D.VLABEL.get(local(x["verdict"]), local(x["verdict"])), "source": "papers"})
     goa_rows = []
     for g in goa:
         if g["negated"] == "true" or not g.get("date"):
@@ -423,8 +416,8 @@ def timeline_page(ctx):
     if not lit_df.empty:
         layers.append(alt.Chart(lit_df).transform_calculate(x="datum.year").mark_circle(opacity=0.85, stroke=SURF, strokeWidth=1).encode(
             x=x, y=y, size=alt.Size("papers:Q", scale=alt.Scale(range=[30, 600]), legend=alt.Legend(title="papers/year")),
-            color=alt.Color("verdict:N", scale=alt.Scale(domain=[v for v in D.VERDICTS if v in set(lit_df["verdict"])],
-                                                         range=[ctx.COLOR[v] for v in D.VERDICTS if v in set(lit_df["verdict"])]),
+            color=alt.Color("verdict:N", scale=alt.Scale(domain=[D.VLABEL.get(v, v) for v in D.VERDICTS if D.VLABEL.get(v, v) in set(lit_df["verdict"])],
+                                                         range=[ctx.COLOR[v] for v in D.VERDICTS if D.VLABEL.get(v, v) in set(lit_df["verdict"])]),
                             legend=alt.Legend(title="verdict")),
             tooltip=["location", "year", "papers", "verdict"]))
     if not goa_df.empty:
@@ -447,4 +440,4 @@ def timeline_page(ctx):
                         "earliest GOA date": g["when"].min() if len(g) else "",
                         "GOA evidence": ", ".join(sorted(set(g["evidence"]))) if len(g) else "none (same term)"})
         st.dataframe(pd.DataFrame(tab).sort_values("papers", ascending=False), hide_index=True, width="stretch")
-    ctx.sparql(*res, yr_res, pres)
+    ctx.sparql(*res, yr_res)

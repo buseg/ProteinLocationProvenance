@@ -1,11 +1,14 @@
-# Demo / Assertion detail: the assertion, its verdict and support counts (%ASSERTION% = assertion IRI)
+# Demo / Assertion detail: the assertion, whether it is context-dependent, its verdict and support counts (%ASSERTION% = assertion IRI),
+# whether its claims are all perturbations (perturbation only) or GOA has a qualifier mismatch
+# (verdicts_03_disagreement.ru), and whether the reasoner put it in locx:CurationGapCandidate
 PREFIX rdf:      <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX locx:     <http://example.org/locx/>
 PREFIX rdfs:     <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX skos:     <http://www.w3.org/2004/02/skos/core#>
 PREFIX up:       <http://purl.uniprot.org/core/>
 SELECT ?symbol ?protein ?label ?term ?polarity ?verdict ?nPapers ?nGroups ?nFinding ?nBackground ?nHedged
-       ?yearFirst ?yearLast ?nOpposing ?sameAsGOA ?context ?experimental ?evidence
+       ?yearFirst ?yearLast ?nOpposing ?sameAsGOA ?contextDependent ?experimental ?evidence
+       ?perturbationOnly ?qualifierMismatch ?gap
 WHERE {
   BIND (<%ASSERTION%> AS ?a)
   GRAPH <urn:locx:graph:assertions> { ?a locx:protein ?protein ; locx:location/rdf:type ?term ; locx:polarity ?polarity . }
@@ -15,7 +18,7 @@ WHERE {
   GRAPH <urn:locx:graph:support> { ?sp locx:about ?a ; locx:nPapers ?nPapers ; locx:nGroups ?nGroups ;
         locx:nPapersFinding ?nFinding .
     OPTIONAL { ?sp locx:yearFirst ?yearFirst ; locx:yearLast ?yearLast } }
-  BIND (EXISTS { GRAPH <urn:locx:graph:inferred> { ?a a locx:ContextDependentAssertion } } AS ?context)   # defined class, filled by the reasoner
+  GRAPH <urn:locx:graph:assertions> { ?a locx:contextDependent ?contextDependent . }   # context kind
   GRAPH <urn:locx:graph:support>    { ?sp locx:nPapersBackground ?nBackground ; locx:nPapersHedged ?nHedged ;
                                          locx:nOpposingPapers ?nOpposing . }
   GRAPH <urn:locx:graph:verdicts> { ?vd locx:about ?a ; locx:outcome ?verdict .
@@ -23,6 +26,9 @@ WHERE {
   # the evidence category's token, looked up only when the verdict has one (Novel and Uninformative have none)
   OPTIONAL { GRAPH <urn:locx:graph:verdicts> { ?vd locx:strongestEvidence ?evCategory }
              GRAPH <urn:locx:graph:ontology> { ?evCategory locx:token ?evidence } }
+  BIND (EXISTS { GRAPH <urn:locx:graph:verdicts> { ?vd locx:disagreementType locx:PerturbationOnly } } AS ?perturbationOnly)
+  BIND (EXISTS { GRAPH <urn:locx:graph:verdicts> { ?vd locx:disagreementType locx:QualifierMismatch } } AS ?qualifierMismatch)
+  BIND (EXISTS { GRAPH <urn:locx:graph:inferred> { ?a a locx:CurationGapCandidate } } AS ?gap)   # defined class, filled by the reasoner
   BIND (COALESCE(?samePaper, false) AS ?sameAsGOA)
   BIND (IF(BOUND(?evidence), ?evidence IN ("experimental", "high_throughput"), ?unbound) AS ?experimental)
 }

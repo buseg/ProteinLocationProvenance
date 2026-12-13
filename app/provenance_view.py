@@ -61,9 +61,14 @@ def snippet(sentence, marks, width=190):
 def merge_mentions(rows):
     by = {}
     for x in rows:
-        m = by.setdefault(x["m"], {**x, "conditions": set(), "marks": set()})
+        m = by.setdefault(x["m"], {**x, "conditions": set(), "marks": set(), "conditionCategories": {}, "cells": {}})
         if x.get("condition"):
             m["conditions"].add(x["condition"])
+            m["conditionCategories"][x["condition"]] = x.get("conditionCategory", "")
+        if x.get("cellType"):   # cell source text -> its category and the terms it is grounded to
+            c = m["cells"].setdefault(x["cellType"], {"category": x.get("cellCategory", ""), "terms": {}})
+            if x.get("cellTerm"):
+                c["terms"][x["cellTerm"]] = x.get("cellTermLabel", "")
         m["marks"] |= {x.get("proteinMention"), x.get("locationMention")}
     return list(by.values())
 

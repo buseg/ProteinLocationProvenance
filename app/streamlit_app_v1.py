@@ -17,7 +17,9 @@ import data as D
 st.set_page_config(page_title="locx — protein localization claims", layout="wide")
 
 # verdict colours: dataviz reference palette, categorical slots in fixed order (always shown with the name)
-COLOR = dict(zip(D.VERDICTS, ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300"]))
+COLOR = {"Consistent": "#2a78d6", "Refinement": "#eb6834", "ContextSpecificRefinement": "#f5b393", "Novel": "#1baf7a",
+         "ContextSpecificNovel": "#94dbbf", "Controversial": "#6250d6", "Conflicting": "#eda100", "ContextSpecificConflict": "#f7d37c",
+         "Uninformative": "#e87ba4", "Error": "#008300"}
 PUBMED = "https://pubmed.ncbi.nlm.nih.gov/"
 
 

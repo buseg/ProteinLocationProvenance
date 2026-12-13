@@ -65,7 +65,7 @@ def main():
         rendered[page] = {"exceptions": [str(e.value) for e in at.exception], "titles": [t.value for t in at.title]}
     out["headless"] = rendered
     # demo v2 (app/v2.py): cold query timings per page and a headless render of every page
-    v2s = {"home": timed([D.corpus_size, D.run_counts, D.run_info, D.assertions_all])}
+    v2s = {"home": timed([D.corpus_size, D.run_counts, D.run_info, D.verdict_distribution])}
     for sym in ("TP53", "TFEB"):
         acc = prot[sym]
         lit = D.protein_literature(acc)[0]
@@ -74,34 +74,63 @@ def main():
         D.protein_goa(acc)
         D.protein_years(acc)
         D.slims(tuple(sorted({x["term"] for x in lit} | {g["term"] for g in D.protein_goa(acc)[0]})))
-        v2s[f"protein({sym})"] = round(time.time() - t, 2)
-        v2s[f"conditions+timeline({sym})"] = timed([lambda: D.protein_mentions(acc), lambda: D.protein_years(acc),
+        v2s[f"proteins/locations({sym})"] = round(time.time() - t, 2)
+        v2s[f"proteins/conditions+timeline({sym})"] = timed([lambda: D.protein_mentions(acc), lambda: D.protein_years(acc),
                                                     lambda: D.slims(tuple(sorted({x["term"] for x in lit})))])
         v2s[f"abstract({sym})"] = timed([lambda: D.abstract(D.local(D.assertion_mentions(D.local(lit[0]["a"]))[0][0]["paper"]))])
-        v2s[f"network+papers({sym})"] = timed([lambda: D.protein_mentions(acc), lambda: D.protein_authors(acc),
+        v2s[f"proteins/network+papers({sym})"] = timed([lambda: D.protein_mentions(acc), lambda: D.protein_authors(acc),
                                                lambda: D.go_parents(tuple(sorted({x["term"] for x in lit})))])
-        v2s[f"evidence+provenance({sym}, max)"] = max(
+        v2s[f"claim view+provenance({sym}, max)"] = max(
             timed([lambda k=k: D.assertion(k), lambda k=k: D.assertion_mentions(k),
                    lambda k=k: D.provenance_authors(k), lambda k=k: D.provenance_goa(k),
                    lambda k=k: D.assertion(D.opposite(k))])
             for k in [D.local(x["a"]) for x in lit])
     v2s["quality"] = timed([D.error_flags, D.run_info])
+    v2s["conflicts"] = timed([D.conflicts])
+    v2s["curation gaps"] = timed([D.curation_gaps])
     v2r = {}
     app2 = str(Path(__file__).resolve().parent / "v2.py")
-    for page, state in [("home", {}), ("protein_page", {"protein": prot["TP53"]}),
-                        ("protein_page", {"protein": prot["TP53"], "assertion": first_key}),
-                        ("provenance_page", {"protein": prot["TP53"], "assertion": first_key}),
-                        ("conditions", {"protein": prot["TFEB"]}), ("conditions", {"protein": prot["TP53"], "group_slim": True}),
-                        ("protein_page", {"protein": prot["TP53"], "group_slim": True}),
-                        ("network", {"protein": prot["TP53"]}), ("timeline", {"protein": prot["TFEB"]}),
-                        ("quality", {})]:
+    conflict_key = next(D.local(r["a"]) for r in D.conflicts()[0] if r["outcome"] == "Conflicting")
+    cs_key = next(D.local(r["a"]) for r in D.conflicts()[0] if r["outcome"] == "ContextSpecificConflict")
+    gap_key = D.local(D.curation_gaps()[0][0]["a"])
+
+    def variant_tabs(key, opposite_label):   # the claim view's tab labels carry claim counts (app/v2.py claim_view)
+        fam = {D.local(r["a"]): r for r in D.assertion_family(key)[0]}
+        pol = D.split_key(key)[1]
+        same = sum(int(r["nClaims"]) for k, r in fam.items() if D.split_key(k)[1] == pol and k != key)
+        opp = sum(int(r["nClaims"]) for k, r in fam.items() if D.split_key(k)[1] != pol)
+        return f"Other contexts ({same} claims)", f"{opposite_label} ({opp} claims)"
+    other_c, agree_c = variant_tabs(conflict_key, "Agree with GOA")
+    for name, page, state in [
+            ("home", "home", {}),
+            ("conflicts", "conflicts_page", {}),
+            ("conflicts+claim", "conflicts_page", {"claim_conflicts": conflict_key}),
+            ("conflicts+claim+provenance", "conflicts_page", {"claim_conflicts": conflict_key,
+                                                               "claimtab_conflicts": "Provenance graph"}),
+            ("conflicts+claim+other contexts", "conflicts_page", {"claim_conflicts": conflict_key,
+                                                                  "claimtab_conflicts": other_c}),
+            ("conflicts+claim+agree with GOA", "conflicts_page", {"claim_conflicts": conflict_key,
+                                                                 "claimtab_conflicts": agree_c}),
+            ("context-specific conflicts+claim", "conflicts_page", {"conflict_view": "Context-specific conflicts",
+                                                                    "claim_conflicts_ctx": cs_key}),
+            ("controversial", "conflicts_page", {"conflict_view": "Controversial"}),
+            ("gaps", "gaps_page", {}),
+            ("gaps+claim", "gaps_page", {"claim_gaps": gap_key}),
+            ("proteins/locations", "proteins_page", {"protein": prot["TP53"]}),
+            ("proteins/locations+slim", "proteins_page", {"protein": prot["TP53"], "group_slim": True}),
+            ("proteins/locations+claim", "proteins_page", {"protein": prot["TP53"], "claim_loc_" + prot["TP53"]: first_key}),
+            ("proteins/locations+claim+provenance", "proteins_page", {"protein": prot["TP53"], "claim_loc_" + prot["TP53"]: first_key,
+                                                                       "claimtab_loc_" + prot["TP53"]: "Provenance graph"}),
+            ("proteins/conditions", "proteins_page", {"protein": prot["TFEB"], "protein_tab": "Conditions"}),
+            ("proteins/conditions+slim", "proteins_page", {"protein": prot["TP53"], "protein_tab": "Conditions", "group_slim": True}),
+            ("proteins/network", "proteins_page", {"protein": prot["TP53"], "protein_tab": "Network"}),
+            ("proteins/timeline", "proteins_page", {"protein": prot["TFEB"], "protein_tab": "Timeline"}),
+            ("quality", "quality", {}), ("schema", "schema", {}), ("ontology", "ontology", {})]:
         at = AppTest.from_file(app2, default_timeout=120)
         for k, v in {**state, "_test_page": page}.items():
             at.session_state[k] = v
         at.run()
-        v2r[page + ("+assertion" if "assertion" in state and page == "protein_page" else "")
-            + ("+slim" if state.get("group_slim") else "")] = {
-            "exceptions": [str(e.value) for e in at.exception]}
+        v2r[name] = {"exceptions": [str(e.value) for e in at.exception]}
     out["v2"] = {"pages_seconds": v2s, "headless": v2r, "worst_page_seconds": max(v2s.values())}
     worst = max(list(out["pages_seconds"].values()) + [v["explorer_seconds"] for v in out["proteins"].values()]
                 + [v["detail_seconds_max"] for v in out["proteins"].values()]

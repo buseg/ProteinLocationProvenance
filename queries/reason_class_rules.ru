@@ -86,6 +86,18 @@ WHERE {
   GRAPH ?g { ?x a ?c }
 }
 
+#-- cls-avf (with cax-sco): x a C, C rdfs:subClassOf (p allValuesFrom D) and x p y give y a D (C and D named classes;
+#   e.g. every claim of a context-free assertion is a context-free claim, the assertion of a conflicting verdict is
+#   context-free; a value that is also in a class disjoint with D shows in reason_disjoint.rq)
+INSERT { GRAPH <urn:locx:graph:inferred> { ?y a ?d } }
+WHERE {
+  GRAPH <urn:locx:graph:ontology> { ?c rdfs:subClassOf ?r . ?r owl:allValuesFrom ?d ; owl:onProperty ?p . FILTER (isIRI(?c) && isIRI(?d)) }
+  VALUES ?g { %DATA% }
+  GRAPH ?g { ?x a ?c }
+  VALUES ?g2 { %DATA% }
+  GRAPH ?g2 { ?x ?p ?y . FILTER isIRI(?y) }
+}
+
 #-- cls-uni: a member of one class of a union is a member of the union
 INSERT { GRAPH <urn:locx:graph:inferred> { ?x a ?u } }
 WHERE {

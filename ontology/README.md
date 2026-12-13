@@ -58,10 +58,14 @@ Turn on *View → Render by label* if names show as IRIs.
 - **Context categories**: a context classification (its own activity) gives every free-text context a category
   (`locx:contextCategory`, value set `locx:ContextCategory`: cell-cycle phase, stimulus or stress, perturbation, ...,
   cell line, cell type, cancer cells, mechanism, basal conditions). The *condition categories*
-  (`locx:ConditionCategory`) are those under which a location may differ from the normal one; they decide whether a
-  claim is context-dependent and whether a disagreement with GOA is context-specific (`locx:DisagreementType`).
+  (`locx:ConditionCategory`, which includes cancer cells) are those under which a location may differ from the normal
+  one; they decide whether a claim is context-dependent. Claims with and without a condition make different assertions
+  (`locx:contextDependent`; `locx:ContextFreeAssertion`, `locx:ContextDependentAssertion`). A context-dependent
+  assertion gets context-specific outcomes (context-specific refinement, novel or conflict); a conflict is always about
+  a context-free assertion (axiom on `locx:ConflictingVerdict`, enforced with allValuesFrom and disjointness). When GOA has rows on both sides along the lineage (located and NOT located), the outcome is
+  controversial (`locx:Controversial`), with or without context.
 - **Defined classes** (classes with an `owl:equivalentClass` definition): the reasoner fills classes such as `locx:ContextDependentClaim`,
-  `locx:CurationGapCandidate` (novel or refinement, at least two independent author groups),
+  `locx:CurationGapCandidate` (novel or refinement, or their context-specific forms, at least two independent author groups),
   `locx:UpgradeCandidateVerdict`, `locx:ImpossibleLocationClaim` (along GO's is_a and part_of) or GOA rows by ECO
   evidence (`locx:ExperimentalEcoAnnotation`, ...), and derives links by inverse properties and property chains
   (`locx:assertedBy`, `locx:supportedByPaper`, `locx:observedUnder`, `locx:observedIn`). `locx:InvalidClaim` (a claim

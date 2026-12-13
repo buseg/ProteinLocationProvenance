@@ -38,11 +38,12 @@ def wilson(k, n, z=1.96):
 def sample(run_id, n_disc=200, n_silv=100):
     if SHEET.exists() and any(r["correct"].strip() for r in csv.DictReader(open(SHEET))):
         sys.exit(f"[precision] {SHEET} already has judgements; not overwriting")
+    from locx.kg.claims_rdf import assertion_id
     claims = [c for c in read_jsonl(RUNS / run_id / "claims_final.jsonl") if c["valid"]]
     verdict = {}
     with open(REPORTS / "assertion_stats.tsv") as f:
         for r in csv.DictReader(f, delimiter="\t"):
-            verdict[(r["uniprot"], r["go_id"], r["polarity"])] = r["verdict"]
+            verdict[r["assertion"]] = r["verdict"]
     rng = random.Random(CFG["corpus"]["seed"])
     disc = [c for c in claims if "discovery" in c["tiers"] and "silver" not in c["tiers"]]
     silv = [c for c in claims if "silver" in c["tiers"]]
@@ -61,7 +62,7 @@ def sample(run_id, n_disc=200, n_silv=100):
                      "sentence_text": c["sentence_text"], "protein_symbol": c["protein"]["symbol"],
                      "protein_mention": "; ".join(mentions), "location_label": loc, "polarity": c["polarity"],
                      "condition": "; ".join(c["conditions"]), "source_type": c["source_type"],
-                     "verdict": verdict.get((c["protein"]["uniprot"], c["location"]["go_id"], c["polarity"]), ""),
+                     "verdict": verdict.get(assertion_id(c), ""),
                      "correct": "", "notes": "", "judge": ""})
         md += [f"## {i}. claim {c['claim_id']} (PMID {c['pmid']})", "",
                f"**Claim:** {c['protein']['symbol']} (mentioned as {', '.join(mentions)}) — **{loc}** — "
@@ -77,6 +78,15 @@ def sample(run_id, n_disc=200, n_silv=100):
     print(f"[precision] {len(rows)} claims ({n_disc} discovery, {n_silv} silver) -> {SHEET.name}, precision_review.md")
 
 
+def current_verdicts() -> dict:
+    """claim_id -> verdict of the assertion the claim makes now (claims_final.jsonl + reports/assertion_stats.tsv)."""
+    from locx.kg.claims_rdf import assertion_id
+    with open(REPORTS / "assertion_stats.tsv") as f:
+        verdict = {r["assertion"]: r["verdict"] for r in csv.DictReader(f, delimiter="\t") if r.get("assertion")}
+    claims = read_jsonl(RUNS / CFG["extract"]["main_run"] / "claims_final.jsonl")
+    return {c["claim_id"]: verdict.get(assertion_id(c), "") for c in claims if c["valid"] and "context_dependent" in c}
+
+
 def score():
     rows = list(csv.DictReader(open(SHEET)))
     judged = [r for r in rows if r["correct"].strip() in ("0", "1")]
@@ -86,6 +96,7 @@ def score():
         k = sum(r["correct"].strip() == "1" for r in sel)
         out[name] = {"n": len(sel), "correct": k, "precision": round(k / len(sel), 3) if sel else None,
                      "wilson95": wilson(k, len(sel))}
+    current = current_verdicts()   # the verdict of each judged claim's assertion now (the sheet keeps the one at sampling)
     errors = {}
     for r in judged:
         if r["correct"].strip() == "0":
@@ -97,11 +108,11 @@ def score():
                       "reason": r["notes"].split(":", 1)[1].strip() if ":" in r["notes"] else r["notes"].strip(),
                       "claim_id": r["claim_id"], "pmid": r["pmid"], "tier": r["tier"], "protein": r["protein_symbol"],
                       "mention": r["protein_mention"], "location": r["location_label"], "polarity": r["polarity"],
-                      "verdict": r["verdict"], "sentence": r["sentence_text"]}
+                      "verdict": current.get(r["claim_id"]) or r["verdict"], "sentence": r["sentence_text"]}
                      for r in judged if r["correct"].strip() == "0"]
     by_verdict = {}
     for r in judged:
-        v = by_verdict.setdefault(r["verdict"] or "?", [0, 0])
+        v = by_verdict.setdefault(current.get(r["claim_id"]) or r["verdict"] or "?", [0, 0])
         v[0] += r["correct"].strip() == "1"
         v[1] += 1
     out["by_verdict"] = {v: {"correct": a, "n": b} for v, (a, b) in sorted(by_verdict.items())}

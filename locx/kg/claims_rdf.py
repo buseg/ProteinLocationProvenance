@@ -8,7 +8,8 @@ build:
   1. run graph with provisional validity -> quality shapes (shapes/quality.shacl.ttl, with the ontology and the GO CC
      module) -> V5 impossible location (invalidates) / V6 too generic (warning) written back as flags
   2. final graphs: run (the run, the model, every claim with its Web Annotation evidence sentence; `locx:asserts`
-     only when valid), assertions (one per protein + relation + GO term + polarity), papers (papers, journals, dated
+     only when valid), assertions (one per protein + relation + GO term + polarity + whether its claims state a
+     condition, from the context classification: KIND_SUFFIX), papers (papers, journals, dated
      citation counts, OpenAlex authorships with persons and ROR institutions, corpus samples as PROV collections)
   3. gate shapes (shapes/claims.shacl.ttl) on papers + run + assertions + ontology + GO module + protein types
 Outputs: data/rdf/{papers,assertions,run_<id>}.ttl, data/runs/<id>/claims_final.jsonl,
@@ -314,8 +315,41 @@ def run_ttl(meta, claims, cands, path):
     return claim_iri
 
 
+# Claims with and without a condition make different assertions: a claim is context-dependent when one of its
+# free-text contexts has a condition category (locx:ConditionCategory, which includes cancer cells); the
+# context-free assertion keeps the plain key, the context-dependent one ends in "_context".
+KIND_SUFFIX = {False: "", True: "_context"}
+
+
+def context_rule(run_id, class_run=None):
+    """claim -> True when it is context-dependent, from the active context classification
+    (config extract.context_class_run); every context of a valid claim must have a category."""
+    from locx.extract.context_categories import run_dir, text_id
+    cr = class_run or CFG["extract"].get("context_class_run")
+    if not cr:
+        sys.exit("[rdf] set extract.context_class_run in config.yaml (a finished context classification)")
+    cat = {r["id"]: r["category"] for r in read_jsonl(run_dir(run_id) / cr / "categories.jsonl")}
+    condition = {t for t, i in O.values("ContextCategory").items() if i in set(O.members("ConditionCategory"))}
+
+    def rule(cl):
+        cats = []
+        for _, kind, t in context_texts(cl):
+            c = cat.get(text_id(kind, t))
+            if c is None and cl.get("valid", cl.get("valid_provisional")):
+                raise SystemExit(f"[rdf] context {t!r} of claim {cl['claim_id']} has no category in {cr}")
+            cats.append(c)
+        return any(c in condition for c in cats)
+    return rule
+
+
+def assertion_id(cl) -> str:
+    """Local name of the assertion a claim makes: protein, GO term, polarity and whether it states a condition."""
+    return (f"{cl['protein']['uniprot']}_{cl['location']['go_id'].replace(':', '_')}_{cl['polarity']}"
+            f"{KIND_SUFFIX[cl['context_dependent']]}")
+
+
 def assertion_key(cl) -> str:
-    return f"assertion/{cl['protein']['uniprot']}_{cl['location']['go_id'].replace(':', '_')}_{cl['polarity']}"
+    return "assertion/" + assertion_id(cl)
 
 
 def assertions_ttl(claims, path):
@@ -330,7 +364,8 @@ def assertions_ttl(claims, path):
             f.write(block(iri(key + "/location"), [("a", go_iri(cl["location"]["go_id"]))]))
             f.write(block(iri(key), [("a", "locx:Assertion"), ("locx:protein", f"uniprot:{cl['protein']['uniprot']}"),
                                      ("locx:relation", relation), ("locx:location", iri(key + "/location")),
-                                     ("locx:polarity", O.ttl("Polarity", cl["polarity"]))]))
+                                     ("locx:polarity", O.ttl("Polarity", cl["polarity"])),
+                                     ("locx:contextDependent", boolean(cl["context_dependent"]))]))
     return len(seen)
 
 
@@ -458,9 +493,11 @@ def build(run_id):
     inval = invalidating()
     run_path = RDF / f"run_{run_id}.ttl"
 
-    # 1. quality shapes on the provisional run graph
+    # 1. quality shapes on the provisional run graph; whether each claim states a condition (which assertion it makes)
+    states_condition = context_rule(run_id)
     for cl in claims:
         cl["valid"] = cl["valid_provisional"]
+        cl["context_dependent"] = states_condition(cl)
     claim_iri = run_ttl(meta, claims, cands, run_path)
     _, hits = shacl_chunked(write_chunks("quality", meta, claims, cands, papers, with_papers=False),
                             [ontology, go_module], SHAPES / "quality.shacl.ttl",
@@ -507,7 +544,10 @@ def build(run_id):
         per_tier[t] = {"claims": len(tc), "valid": sum(cl["valid"] for cl in tc),
                        "share_valid": round(sum(cl["valid"] for cl in tc) / len(tc), 3) if tc else None}
     stats = {"run_id": run_id, "ontology": O.version(), "claims": len(claims), "valid": valid, "share_valid": round(valid / len(claims), 3),
-             "assertions": n_assert, "quality_flags": dict(q), "per_tier": per_tier, "papers": pstats,
+             "assertions": n_assert,
+             "assertions_context_dependent": sum(cl["context_dependent"]
+                                                 for cl in {assertion_key(c): c for c in claims if c["valid"]}.values()),
+             "quality_flags": dict(q), "per_tier": per_tier, "papers": pstats,
              "triples": triples, "gate_conforms": conforms,
              "gate_results": Counter(f"{s.rsplit('/', 1)[-1]} {sev}" for s, _, sev, _ in gate_hits),
              "files": [f"data/rdf/{n}" for n in triples]}

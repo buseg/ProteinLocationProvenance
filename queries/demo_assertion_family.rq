@@ -1,0 +1,10 @@
+# Demo / Assertion detail: the variants of one statement (%ASSERTIONS% = the IRIs of one protein + GO term in both
+# polarities, with and without context) that exist, whether context-dependent, verdict and support counts
+PREFIX locx:     <http://example.org/locx/>
+SELECT ?a ?polarity ?contextDependent ?verdict ?nClaims ?nPapers ?nGroups
+WHERE {
+  VALUES ?a { %ASSERTIONS% }
+  GRAPH <urn:locx:graph:assertions> { ?a locx:polarity ?polarity ; locx:contextDependent ?contextDependent . }
+  GRAPH <urn:locx:graph:support>    { ?sp locx:about ?a ; locx:nClaims ?nClaims ; locx:nPapers ?nPapers ; locx:nGroups ?nGroups . }
+  GRAPH <urn:locx:graph:verdicts>   { ?vd locx:about ?a ; locx:outcome ?verdict . }
+}

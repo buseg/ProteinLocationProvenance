@@ -6,7 +6,8 @@ A local large language model reads PubMed abstracts and extracts statements abou
 the cell (nucleus, mitochondrion, plasma membrane, ...). Every claim is grounded to UniProt (protein) and the Gene
 Ontology cellular-component branch (location), stored as RDF with its provenance (paper, evidence sentence, authors,
 journal, year, extraction run), and compared with curated knowledge from the GO annotation database (GOA). Each
-protein-location statement gets a verdict (consistent, refinement, novel, conflicting, uninformative) and a support
+protein-location statement gets a verdict (consistent, refinement, novel, conflicting, uninformative; claims that
+state a condition make their own statements, with context-specific refinement, novel and conflict) and a support
 count (claims, papers, independent author groups). A Streamlit demo queries the knowledge graph live and shows the
 SPARQL behind every page.
 

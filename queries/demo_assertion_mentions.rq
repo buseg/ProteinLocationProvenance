@@ -1,5 +1,7 @@
 # Demo / Assertion detail: every valid claim of the assertion with its sentence (Web Annotation quote), paper,
-# author group (support graph), its free-text contexts (cell sources by category: cell line, cell type, tissue ...; conditions: every other category) and the labels of its values (locx ontology)
+# author group (support graph), its free-text contexts with their category (cell sources: cell line, cell type, tissue
+# ...; conditions: every other category), the terms a cell source is grounded to (CL / UBERON with their labels,
+# Cellosaurus by ID) and the labels of its values (locx ontology)
 PREFIX rdfs:     <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX locx:     <http://example.org/locx/>
 PREFIX prov:     <http://www.w3.org/ns/prov#>
@@ -9,7 +11,7 @@ PREFIX prism:    <http://prismstandard.org/namespaces/basic/2.0/>
 PREFIX c4o:      <http://purl.org/spar/c4o/>
 PREFIX oa:       <http://www.w3.org/ns/oa#>
 SELECT ?m ?paper ?sentence ?sentenceId ?proteinMention ?locationMention ?certainty ?sourceType ?method
-       ?organism ?cellType ?condition ?group ?title ?journal ?year ?citations ?doi ?flag
+       ?organism ?cellType ?cellCategory ?cellTerm ?cellTermLabel ?condition ?conditionCategory ?group ?title ?journal ?year ?citations ?doi ?flag
 WHERE {
   GRAPH <%RUN_GRAPH%> {
     ?m locx:asserts <%ASSERTION%> ; locx:valid true ; prov:wasDerivedFrom ?paper ; locx:sentenceId ?sentenceId ;
@@ -20,9 +22,13 @@ WHERE {
   }
   OPTIONAL { GRAPH <%RUN_GRAPH%> { ?m locx:hasContext ?ct . ?ct locx:contextText ?cellType }
              GRAPH <urn:locx:graph:contexts> { ?ct locx:contextCategory ?ctCat }
-             GRAPH <urn:locx:graph:ontology> { ?ctCat a locx:CellSourceCategory } }      # cell line, cell type, tissue ...
+             GRAPH <urn:locx:graph:ontology> { ?ctCat a locx:CellSourceCategory ; rdfs:label ?cellCategory }   # cell line, cell type, tissue ...
+             OPTIONAL { GRAPH <urn:locx:graph:context-groundings> { ?ct locx:groundedAs/locx:contextPart/locx:contextTerm ?cellTerm }
+                        OPTIONAL { GRAPH ?anatomy { ?cellTerm rdfs:label ?cellTermLabel }
+                                   VALUES ?anatomy { <urn:locx:graph:cl> <urn:locx:graph:uberon> } } } }
   OPTIONAL { GRAPH <%RUN_GRAPH%> { ?m locx:hasContext ?cc . ?cc locx:contextText ?condition }
              GRAPH <urn:locx:graph:contexts> { ?cc locx:contextCategory ?ccCat }
+             GRAPH <urn:locx:graph:ontology> { ?ccCat rdfs:label ?conditionCategory }
              FILTER NOT EXISTS { GRAPH <urn:locx:graph:ontology> { ?ccCat a locx:CellSourceCategory } } }   # any other category
   # labels of our values; "not stated" values are left out
   OPTIONAL { GRAPH <urn:locx:graph:ontology> { ?methodValue rdfs:label ?method . FILTER (?methodValue != locx:MethodNotStated) } }

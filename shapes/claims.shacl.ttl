@@ -98,6 +98,8 @@ locx:AssertionShape
     sh:property [ sh:path ( locx:location rdf:type ) ; sh:minCount 1 ; sh:maxCount 1 ;
                   sh:pattern "^http://purl.obolibrary.org/obo/GO_" ] ;
     sh:property [ sh:path locx:polarity ; sh:minCount 1 ; sh:maxCount 1 ; sh:class locx:Polarity ] ;
+    # whether its claims state a condition
+    sh:property [ sh:path locx:contextDependent ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:boolean ] ;
     # every assertion is backed by at least one valid claim
     sh:property [ sh:path [ sh:inversePath locx:asserts ] ; sh:minCount 1 ] ;
     # V5 again, as a gate: no assertion may sit in a non-human compartment (roots stated in the ontology)

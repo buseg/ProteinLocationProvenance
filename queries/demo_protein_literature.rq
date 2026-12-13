@@ -1,15 +1,16 @@
-# Demo / Protein explorer: the literature side for one protein (%PROTEIN% = UniProt IRI)
+# Demo / Proteins, Locations: the literature side for one protein (%PROTEIN% = UniProt IRI), one row per assertion
+# (GO term, polarity, with or without context)
 PREFIX rdf:      <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX locx:     <http://example.org/locx/>
 PREFIX rdfs:     <http://www.w3.org/2000/01/rdf-schema#>
-SELECT ?a ?term ?label ?polarity ?verdict ?nPapers ?nGroups ?nFinding ?nBackground ?yearFirst ?yearLast ?context ?evidence ?samePaper
+SELECT ?a ?term ?label ?polarity ?verdict ?nPapers ?nGroups ?nFinding ?nBackground ?yearFirst ?yearLast ?contextDependent ?evidence ?samePaper
 WHERE {
   GRAPH <urn:locx:graph:assertions> { ?a locx:protein <%PROTEIN%> ; locx:location/rdf:type ?term ; locx:polarity ?polarity . }
   GRAPH <urn:locx:graph:go>         { ?term rdfs:label ?label . }
   GRAPH <urn:locx:graph:support> { ?sp locx:about ?a ; locx:nPapers ?nPapers ; locx:nGroups ?nGroups ;
         locx:nPapersFinding ?nFinding .
     OPTIONAL { ?sp locx:yearFirst ?yearFirst ; locx:yearLast ?yearLast } }
-  BIND (EXISTS { GRAPH <urn:locx:graph:inferred> { ?a a locx:ContextDependentAssertion } } AS ?context)   # defined class, filled by the reasoner
+  GRAPH <urn:locx:graph:assertions> { ?a locx:contextDependent ?contextDependent . }   # context kind
   GRAPH <urn:locx:graph:support>    { ?sp locx:nPapersBackground ?nBackground . }
   GRAPH <urn:locx:graph:verdicts> { ?vd locx:about ?a ; locx:outcome ?verdict .
     OPTIONAL { ?vd locx:curatedFromSamePaper ?samePaper } }

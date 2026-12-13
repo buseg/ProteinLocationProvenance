@@ -15,9 +15,16 @@ from locx.kg.ttl import NAMESPACES  # noqa: E402
 LOCX = "http://example.org/locx/"
 RUN_ID = CFG["extract"]["main_run"]
 RUN_GRAPH = CFG["graphs"]["run_prefix"] + RUN_ID
-VERDICTS = ["Consistent", "Refinement", "Novel", "Conflicting", "Uninformative", "Error"]
+# outcomes in display order (locx/analysis/verdicts.py); the context-specific ones only for context-dependent assertions
+VERDICTS = ["Consistent", "Refinement", "ContextSpecificRefinement", "Novel", "ContextSpecificNovel", "Controversial",
+            "Conflicting", "ContextSpecificConflict", "Uninformative", "Error"]
+VLABEL = {"ContextSpecificRefinement": "Context-specific refinement", "ContextSpecificNovel": "Context-specific novel",
+          "ContextSpecificConflict": "Context-specific conflict"}   # display names of the outcomes
+# whether an assertion's claims state a condition: key suffix -> context-dependent, and a short name
+KINDS = {"": False, "_context": True}
+KIND_NAME = {False: "no context", True: "with context"}
 ACC = re.compile(r"^[A-Z0-9]{6,10}$")
-AKEY = re.compile(r"^[A-Z0-9]{6,10}_GO_\d{7}_(present|absent)$")
+AKEY = re.compile(r"^([A-Z0-9]{6,10}_GO_\d{7})_(present|absent)(_context)?$")
 FLAGS = {"protein_not_in_sentence", "location_not_in_sentence", "other_ungrounded", "impossible_location",
          "protein_coref", "location_coref", "other_grounded_exact", "other_grounded_fuzzy", "other_ambiguous",
          "too_generic"}
@@ -61,8 +68,29 @@ def assertion_iri(key: str) -> str:
     return f"{LOCX}assertion/{key}"
 
 
+def split_key(key: str):
+    """(protein_GO stem, polarity, kind suffix) of an assertion key."""
+    m = AKEY.match(key or "")
+    if not m:
+        raise ValueError(f"not an assertion key: {key!r}")
+    return m.group(1), m.group(2), m.group(3) or ""
+
+
 def opposite(key: str) -> str:
-    return key[:-7] + "absent" if key.endswith("present") else key[:-6] + "present"
+    """The same statement with the other polarity, with or without context as this one."""
+    stem, pol, kind = split_key(key)
+    return f"{stem}_{'absent' if pol == 'present' else 'present'}{kind}"
+
+
+def kind_of(key: str) -> str:
+    return KIND_NAME[KINDS[split_key(key)[2]]]
+
+
+def assertion_family(key):
+    """Every variant of the statement (both polarities, with and without context) that exists, with verdict and counts."""
+    stem = split_key(key)[0]
+    iris = " ".join(f"<{assertion_iri(f'{stem}_{p}{k}')}>" for p in ("present", "absent") for k in KINDS)
+    return run("demo_assertion_family.rq", ASSERTIONS=iris)
 
 
 # --- one function per panel ------------------------------------------------------------------------
@@ -110,15 +138,19 @@ def assertion_goa(key):
     return run("demo_assertion_goa.rq", ASSERTION=assertion_iri(key))
 
 
-def curation_gaps(min_groups: int):
+def curation_gaps(min_groups: int = 2):
+    """The reasoner's curation-gap candidates (at least two groups by definition); min_groups filters further (v1 app)."""
     n = int(min_groups)
     if not 1 <= n <= 1000:
         raise ValueError("min_groups out of range")
-    return run("demo_curation_gaps.rq", MIN_GROUPS=str(n))
+    rows, q, s = run("demo_curation_gaps.rq")
+    return [r for r in rows if int(r["nGroups"]) >= n], q, s
 
 
 def conflicts():
     return run("demo_conflicts.rq")
+
+
 
 
 def error_flags():

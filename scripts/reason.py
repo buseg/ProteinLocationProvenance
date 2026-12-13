@@ -138,7 +138,7 @@ def main():
     fuseki.MANIFEST.write_text(json.dumps(man, indent=1))
     result = {"reasoner": "OWL 2 RL rules as SPARQL updates in Fuseki: per graph prp-spo1, prp-dom, prp-rng, cax-sco, "
                           "prp-ifp; over all graphs (defined classes, inverses, chains) cls-oo, prp-inv, prp-spo2, cls-hv2, "
-                          "cls-svf1, cls-uni, cls-int1, cax-eqc, plus dt-facet and svf-part-of (beyond OWL 2 RL)",
+                          "cls-svf1, cls-avf, cls-uni, cls-int1, cax-eqc, plus dt-facet and svf-part-of (beyond OWL 2 RL)",
               "defined_classes": classes,
               "tbox": "locx ontology + UniProt core + official GO + official ECO", "ontology": O.version(), "per_graph": per_graph,
               "inferred_graph_triples": n, "consistency": checks(), "completeness": checks("completeness_*.rq"),

@@ -2,11 +2,11 @@
 #
 # qualifier_mismatch  present assertion; GOA has a NOT row on T or a broader term whose relation is not a location
 #                     relation (e.g. NOT is active in): not counted as a conflict by step 2, tagged here (any outcome)
-# For conflicting and novel verdicts, from the valid claims backing the assertion and the categories of their
-# free-text contexts (a context "counts" when its category is a locx:ConditionCategory in the ontology):
-# unexplained         at least one claim has no context that counts
-# perturbation_only   every claim has a context of category perturbation
-# context_specific    every claim has a context that counts, not every claim a perturbation
+# perturbation_only   a context-specific conflict or context-specific novel verdict every valid claim of whose
+#                     assertion has a context of category perturbation (knockdown, mutant, inhibitor ...): the
+#                     location of an altered protein
+# Whether a disagreement is explained by context is no longer a type: claims with a condition make their own
+# assertions, and those get the context-specific outcomes (verdicts_02_rules.ru).
 
 PREFIX locx: <http://example.org/locx/>
 
@@ -19,25 +19,12 @@ WHERE {
   FILTER NOT EXISTS { GRAPH <urn:locx:graph:ontology> { ?rel locx:locationRelation true . } }
 } ;
 
-# unexplained: a valid claim without a context that counts
-INSERT { GRAPH <urn:locx:graph:verdicts> { ?v locx:disagreementType locx:Unexplained } }
-WHERE {
-  VALUES ?o { locx:Conflicting locx:Novel }
-  GRAPH <urn:locx:graph:verdicts> { ?v locx:about ?a ; locx:outcome ?o . }
-  GRAPH <%RUN_GRAPH%>             { ?c locx:asserts ?a ; locx:valid true . }
-  FILTER NOT EXISTS {
-    GRAPH <%RUN_GRAPH%>             { ?c locx:hasContext ?x . }
-    GRAPH <urn:locx:graph:contexts> { ?x locx:contextCategory ?cat . }
-    GRAPH <urn:locx:graph:ontology> { ?cat a locx:ConditionCategory . }
-  }
-} ;
-
-# perturbation only: not unexplained, and every valid claim has a perturbation context
+# perturbation only: every valid claim of a context-dependent assertion has a perturbation context
 INSERT { GRAPH <urn:locx:graph:verdicts> { ?v locx:disagreementType locx:PerturbationOnly } }
 WHERE {
-  VALUES ?o { locx:Conflicting locx:Novel }
-  GRAPH <urn:locx:graph:verdicts> { ?v locx:about ?a ; locx:outcome ?o . }
-  FILTER NOT EXISTS { GRAPH <urn:locx:graph:verdicts> { ?v locx:disagreementType locx:Unexplained } }
+  VALUES ?o { locx:ContextSpecificConflict locx:ContextSpecificNovel }
+  GRAPH <urn:locx:graph:verdicts>   { ?v locx:about ?a ; locx:outcome ?o . }
+  GRAPH <urn:locx:graph:assertions> { ?a locx:contextDependent true . }
   FILTER NOT EXISTS {
     GRAPH <%RUN_GRAPH%> { ?c locx:asserts ?a ; locx:valid true . }
     FILTER NOT EXISTS {
@@ -45,13 +32,4 @@ WHERE {
       GRAPH <urn:locx:graph:contexts> { ?x locx:contextCategory locx:Perturbation . }
     }
   }
-} ;
-
-# context-specific: the remaining conflicting and novel verdicts
-INSERT { GRAPH <urn:locx:graph:verdicts> { ?v locx:disagreementType locx:ContextSpecific } }
-WHERE {
-  VALUES ?o { locx:Conflicting locx:Novel }
-  GRAPH <urn:locx:graph:verdicts> { ?v locx:about ?a ; locx:outcome ?o . }
-  FILTER NOT EXISTS { GRAPH <urn:locx:graph:verdicts> { ?v locx:disagreementType locx:Unexplained } }
-  FILTER NOT EXISTS { GRAPH <urn:locx:graph:verdicts> { ?v locx:disagreementType locx:PerturbationOnly } }
 }

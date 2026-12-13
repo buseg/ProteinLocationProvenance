@@ -719,6 +719,15 @@ locx:claimId rdf:type owl:DatatypeProperty ,
              rdfs:label "claim id"@en .
 
 
+###  http://example.org/locx/contextDependent
+locx:contextDependent rdf:type owl:DatatypeProperty ,
+                               owl:FunctionalProperty ;
+                      rdfs:domain locx:Assertion ;
+                      rdfs:range xsd:boolean ;
+                      rdfs:comment "True when the assertion's claims state a condition (a free-text context whose category is a condition category). Set when the assertions are built from the claims and their context categories."@en ;
+                      rdfs:label "context-dependent"@en .
+
+
 ###  http://example.org/locx/contextText
 locx:contextText rdf:type owl:DatatypeProperty ,
                           owl:FunctionalProperty ;
@@ -1117,8 +1126,12 @@ locx:Assertion rdf:type owl:Class ;
                                [ rdf:type owl:Restriction ;
                                  owl:onProperty locx:location ;
                                  owl:someValuesFrom obo:GO_0005575
+                               ] ,
+                               [ rdf:type owl:Restriction ;
+                                 owl:onProperty locx:contextDependent ;
+                                 owl:someValuesFrom xsd:boolean
                                ] ;
-               rdfs:comment "The content of a localization statement without its source: protein, relation, GO term and polarity, stored once and shared by every claim that makes it, so that papers and author groups can be counted per statement and compared with GOA once."@en ;
+               rdfs:comment "The content of a localization statement without its source: protein, relation, GO term, polarity and whether its claims state a condition, stored once and shared by every claim that makes it, so that papers and author groups can be counted per statement and compared with GOA once. Claims with and without a condition make different assertions."@en ;
                rdfs:label "assertion"@en .
 
 
@@ -1262,7 +1275,8 @@ locx:ComputationalEcoAnnotation rdf:type owl:Class ;
 ###  http://example.org/locx/ConditionCategory
 locx:ConditionCategory rdf:type owl:Class ;
                        owl:equivalentClass [ rdf:type owl:Class ;
-                                             owl:oneOf ( locx:CellCyclePhase
+                                             owl:oneOf ( locx:CancerCells
+                                                         locx:CellCyclePhase
                                                          locx:DevelopmentalStage
                                                          locx:DiseaseOrInfection
                                                          locx:OtherCondition
@@ -1272,7 +1286,7 @@ locx:ConditionCategory rdf:type owl:Class ;
                                                        )
                                            ] ;
                        rdfs:subClassOf locx:ContextCategory ;
-                       rdfs:comment "A context category that describes a condition under which a protein's location may differ from its normal location: a cell-cycle phase, a stimulus or stress, an experimental perturbation, a protein state, a disease or infection, a developmental stage, or another condition. Not basal conditions or a mechanism (they do not restrict when a location holds), not the cell sources (they say where it was observed)."@en ;
+                       rdfs:comment "A context category that describes a condition under which a protein's location may differ from its normal location: a cell-cycle phase, a stimulus or stress, an experimental perturbation, a protein state, a disease or infection, a developmental stage, or another condition; and cancer cells, the one cell source that is also a condition, since the cells are in a disease state. Not basal conditions or a mechanism (they do not restrict when a location holds), not the other cell sources (they only say where it was observed)."@en ;
                        rdfs:label "condition category"@en .
 
 
@@ -1303,8 +1317,12 @@ locx:ConflictingVerdict rdf:type owl:Class ;
                         rdfs:subClassOf [ rdf:type owl:Restriction ;
                                           owl:onProperty locx:goaMatch ;
                                           owl:someValuesFrom locx:CuratedAnnotation
+                                        ] ,
+                                        [ rdf:type owl:Restriction ;
+                                          owl:onProperty locx:about ;
+                                          owl:allValuesFrom locx:ContextFreeAssertion
                                         ] ;
-                        rdfs:comment "A verdict with outcome conflicting."@en ;
+                        rdfs:comment "A verdict with outcome conflicting: a context-free assertion that GOA contradicts."@en ;
                         rdfs:label "conflicting verdict"@en .
 
 
@@ -1367,13 +1385,18 @@ locx:ContextClassification rdf:type owl:Class ;
 locx:ContextDependentAssertion rdf:type owl:Class ;
                                owl:equivalentClass [ owl:intersectionOf ( locx:Assertion
                                                                           [ rdf:type owl:Restriction ;
-                                                                            owl:onProperty locx:assertedBy ;
-                                                                            owl:someValuesFrom locx:ContextDependentClaim
+                                                                            owl:onProperty locx:contextDependent ;
+                                                                            owl:hasValue "true"^^xsd:boolean
                                                                           ]
                                                                         ) ;
                                                      rdf:type owl:Class
                                                    ] ;
-                               rdfs:comment "An assertion with at least one context-dependent valid claim: a valid claim with a free-text context whose category is a condition category (e.g. 'under starvation'; not 'wild-type' or 'mediated by SNX3'). A warning that the location may hold only under some conditions; it does not mean the papers agree on one condition."@en ;
+                               rdfs:subClassOf [ rdf:type owl:Restriction ;
+                                                 owl:onProperty locx:assertedBy ;
+                                                 owl:allValuesFrom locx:ContextDependentClaim
+                                               ] ;
+                               owl:disjointWith locx:ContextFreeAssertion ;
+                               rdfs:comment "An assertion whose claims each state a condition (a free-text context whose category is a condition category: a stimulus or stress, a perturbation, a disease, cancer cells, a cell-cycle phase ...): the location holds in a particular setting. It can be consistent with GOA; otherwise its outcome is a context-specific refinement, novel or conflict."@en ;
                                rdfs:label "context-dependent assertion"@en .
 
 
@@ -1387,8 +1410,38 @@ locx:ContextDependentClaim rdf:type owl:Class ;
                                                                     ) ;
                                                  rdf:type owl:Class
                                                ] ;
+                           rdfs:subClassOf [ rdf:type owl:Restriction ;
+                                             owl:onProperty locx:hasContext ;
+                                             owl:someValuesFrom locx:ConditionContext
+                                           ] ;
+                           owl:disjointWith locx:ContextFreeClaim ;
                            rdfs:comment "A claim with at least one condition context: the location may hold only under that condition."@en ;
                            rdfs:label "context-dependent claim"@en .
+
+
+###  http://example.org/locx/ContextFreeAssertion
+locx:ContextFreeAssertion rdf:type owl:Class ;
+                          owl:equivalentClass [ owl:intersectionOf ( locx:Assertion
+                                                                     [ rdf:type owl:Restriction ;
+                                                                       owl:onProperty locx:contextDependent ;
+                                                                       owl:hasValue "false"^^xsd:boolean
+                                                                     ]
+                                                                   ) ;
+                                                rdf:type owl:Class
+                                              ] ;
+                          rdfs:subClassOf [ rdf:type owl:Restriction ;
+                                            owl:onProperty locx:assertedBy ;
+                                            owl:allValuesFrom locx:ContextFreeClaim
+                                          ] ;
+                          rdfs:comment "An assertion whose claims state no condition: the location as a general statement about the protein. Only a context-free assertion can be a refinement, novel or a conflict with GOA."@en ;
+                          rdfs:label "context-free assertion"@en .
+
+
+###  http://example.org/locx/ContextFreeClaim
+locx:ContextFreeClaim rdf:type owl:Class ;
+                      rdfs:subClassOf locx:Claim ;
+                      rdfs:comment "A claim that states no condition. Its members are the claims of context-free assertions; a claim in both this class and the context-dependent claims makes the data inconsistent."@en ;
+                      rdfs:label "context-free claim"@en .
 
 
 ###  http://example.org/locx/ContextGrounding
@@ -1404,18 +1457,92 @@ locx:ContextPart rdf:type owl:Class ;
                  rdfs:label "context part"@en .
 
 
-###  http://example.org/locx/ContextSpecificVerdict
-locx:ContextSpecificVerdict rdf:type owl:Class ;
-                            owl:equivalentClass [ owl:intersectionOf ( locx:Verdict
-                                                                       [ rdf:type owl:Restriction ;
-                                                                         owl:onProperty locx:disagreementType ;
-                                                                         owl:hasValue locx:ContextSpecific
-                                                                       ]
-                                                                     ) ;
-                                                  rdf:type owl:Class
-                                                ] ;
-                            rdfs:comment "A verdict with disagreement type context-specific."@en ;
-                            rdfs:label "context-specific verdict"@en .
+###  http://example.org/locx/ContextSpecificConflictVerdict
+locx:ContextSpecificConflictVerdict rdf:type owl:Class ;
+                                    owl:equivalentClass [ owl:intersectionOf ( locx:Verdict
+                                                                               [ rdf:type owl:Restriction ;
+                                                                                 owl:onProperty locx:outcome ;
+                                                                                 owl:hasValue locx:ContextSpecificConflict
+                                                                               ]
+                                                                             ) ;
+                                                          rdf:type owl:Class
+                                                        ] ;
+                                    rdfs:subClassOf [ rdf:type owl:Restriction ;
+                                                      owl:onProperty locx:goaMatch ;
+                                                      owl:someValuesFrom locx:CuratedAnnotation
+                                                    ] ,
+                                                    [ rdf:type owl:Restriction ;
+                                                      owl:onProperty locx:about ;
+                                                      owl:allValuesFrom locx:ContextDependentAssertion
+                                                    ] ;
+                                    rdfs:comment "A verdict with outcome context-specific conflict."@en ;
+                                    rdfs:label "context-specific conflict verdict"@en .
+
+
+###  http://example.org/locx/ContextSpecificNovelVerdict
+locx:ContextSpecificNovelVerdict rdf:type owl:Class ;
+                                 owl:equivalentClass [ owl:intersectionOf ( locx:Verdict
+                                                                            [ rdf:type owl:Restriction ;
+                                                                              owl:onProperty locx:outcome ;
+                                                                              owl:hasValue locx:ContextSpecificNovel
+                                                                            ]
+                                                                          ) ;
+                                                       rdf:type owl:Class
+                                                     ] ;
+                                 rdfs:subClassOf [ rdf:type owl:Restriction ;
+                                                   owl:onProperty locx:about ;
+                                                   owl:allValuesFrom locx:ContextDependentAssertion
+                                                 ] ,
+                                                 [ rdf:type owl:Restriction ;
+                                                   owl:onProperty locx:goaMatch ;
+                                                   owl:maxCardinality "0"^^xsd:nonNegativeInteger
+                                                 ] ;
+                                 rdfs:comment "A verdict with outcome context-specific novel."@en ;
+                                 rdfs:label "context-specific novel verdict"@en .
+
+
+###  http://example.org/locx/ContextSpecificRefinementVerdict
+locx:ContextSpecificRefinementVerdict rdf:type owl:Class ;
+                                      owl:equivalentClass [ owl:intersectionOf ( locx:Verdict
+                                                                                 [ rdf:type owl:Restriction ;
+                                                                                   owl:onProperty locx:outcome ;
+                                                                                   owl:hasValue locx:ContextSpecificRefinement
+                                                                                 ]
+                                                                               ) ;
+                                                            rdf:type owl:Class
+                                                          ] ;
+                                      rdfs:subClassOf [ rdf:type owl:Restriction ;
+                                                        owl:onProperty locx:goaMatch ;
+                                                        owl:someValuesFrom locx:CuratedAnnotation
+                                                      ] ,
+                                                      [ rdf:type owl:Restriction ;
+                                                        owl:onProperty locx:about ;
+                                                        owl:allValuesFrom locx:ContextDependentAssertion
+                                                      ] ;
+                                      rdfs:comment "A verdict with outcome context-specific refinement."@en ;
+                                      rdfs:label "context-specific refinement verdict"@en .
+
+
+###  http://example.org/locx/ControversialVerdict
+locx:ControversialVerdict rdf:type owl:Class ;
+                          owl:equivalentClass [ owl:intersectionOf ( locx:Verdict
+                                                                     [ rdf:type owl:Restriction ;
+                                                                       owl:onProperty locx:outcome ;
+                                                                       owl:hasValue locx:Controversial
+                                                                     ]
+                                                                   ) ;
+                                                rdf:type owl:Class
+                                              ] ;
+                          rdfs:subClassOf [ rdf:type owl:Restriction ;
+                                            owl:onProperty locx:goaMatch ;
+                                            owl:someValuesFrom locx:NegativeStatement
+                                          ] ,
+                                          [ rdf:type owl:Restriction ;
+                                            owl:onProperty locx:goaMatch ;
+                                            owl:someValuesFrom locx:PositiveStatement
+                                          ] ;
+                          rdfs:comment "A verdict with outcome controversial: it names the GOA rows on both sides, a positive one and a NOT one."@en ;
+                          rdfs:label "controversial verdict"@en .
 
 
 ###  http://example.org/locx/CorpusBuilding
@@ -1450,7 +1577,9 @@ locx:CurationGapCandidate rdf:type owl:Class ;
                                                                      [ rdf:type owl:Restriction ;
                                                                        owl:onProperty locx:describedBy ;
                                                                        owl:someValuesFrom [ rdf:type owl:Class ;
-                                                                                            owl:unionOf ( locx:NovelVerdict
+                                                                                            owl:unionOf ( locx:ContextSpecificNovelVerdict
+                                                                                                          locx:ContextSpecificRefinementVerdict
+                                                                                                          locx:NovelVerdict
                                                                                                           locx:RefinementVerdict
                                                                                                         )
                                                                                           ]
@@ -1458,7 +1587,7 @@ locx:CurationGapCandidate rdf:type owl:Class ;
                                                                    ) ;
                                                 rdf:type owl:Class
                                               ] ;
-                          rdfs:comment "An independently supported assertion that GOA does not have (novel) or has only at a broader term (refinement): a candidate for a new or more specific annotation."@en ;
+                          rdfs:comment "An independently supported assertion that GOA does not have (novel or context-specific novel) or has only at a broader term (refinement or context-specific refinement): a candidate for a new or more specific annotation, or for an annotation with a condition."@en ;
                           rdfs:label "curation gap candidate"@en .
 
 
@@ -1479,13 +1608,11 @@ locx:CuratorInferenceEcoAnnotation rdf:type owl:Class ;
 ###  http://example.org/locx/DisagreementType
 locx:DisagreementType rdf:type owl:Class ;
                       owl:equivalentClass [ rdf:type owl:Class ;
-                                            owl:oneOf ( locx:ContextSpecific
-                                                        locx:PerturbationOnly
+                                            owl:oneOf ( locx:PerturbationOnly
                                                         locx:QualifierMismatch
-                                                        locx:Unexplained
                                                       )
                                           ] ;
-                      rdfs:comment "Why the papers behind an assertion and GOA may disagree, judged from GOA's relation and from the conditions the claims state."@en ;
+                      rdfs:comment "Why the papers behind an assertion and GOA may disagree beyond whether the assertion is context-dependent, judged from GOA's relation and from the conditions the claims state."@en ;
                       rdfs:label "disagreement type"@en .
 
 
@@ -1844,6 +1971,10 @@ locx:NovelVerdict rdf:type owl:Class ;
                                         rdf:type owl:Class
                                       ] ;
                   rdfs:subClassOf [ rdf:type owl:Restriction ;
+                                    owl:onProperty locx:about ;
+                                    owl:allValuesFrom locx:ContextFreeAssertion
+                                  ] ,
+                                  [ rdf:type owl:Restriction ;
                                     owl:onProperty locx:goaMatch ;
                                     owl:maxCardinality "0"^^xsd:nonNegativeInteger
                                   ] ;
@@ -1918,6 +2049,20 @@ locx:Polarity rdf:type owl:Class ;
               rdfs:label "polarity"@en .
 
 
+###  http://example.org/locx/PositiveStatement
+locx:PositiveStatement rdf:type owl:Class ;
+                       owl:equivalentClass [ owl:intersectionOf ( locx:LocalizationStatement
+                                                                  [ rdf:type owl:Restriction ;
+                                                                    owl:onProperty locx:polarity ;
+                                                                    owl:hasValue locx:Present
+                                                                  ]
+                                                                ) ;
+                                             rdf:type owl:Class
+                                           ] ;
+                       rdfs:comment "A localization statement that the protein is at the location: a present claim or a GOA row without NOT."@en ;
+                       rdfs:label "positive statement"@en .
+
+
 ###  http://example.org/locx/QualifierMismatchVerdict
 locx:QualifierMismatchVerdict rdf:type owl:Class ;
                               owl:equivalentClass [ owl:intersectionOf ( locx:Verdict
@@ -1965,6 +2110,10 @@ locx:RefinementVerdict rdf:type owl:Class ;
                        rdfs:subClassOf [ rdf:type owl:Restriction ;
                                          owl:onProperty locx:goaMatch ;
                                          owl:someValuesFrom locx:CuratedAnnotation
+                                       ] ,
+                                       [ rdf:type owl:Restriction ;
+                                         owl:onProperty locx:about ;
+                                         owl:allValuesFrom locx:ContextFreeAssertion
                                        ] ;
                        rdfs:comment "A verdict with outcome refinement."@en ;
                        rdfs:label "refinement verdict"@en .
@@ -2009,20 +2158,6 @@ locx:SupportingOutcome rdf:type owl:Class ;
                        rdfs:subClassOf locx:VerdictOutcome ;
                        rdfs:comment "An outcome where GOA backs the papers' location: consistent or refinement."@en ;
                        rdfs:label "supporting outcome"@en .
-
-
-###  http://example.org/locx/UnexplainedVerdict
-locx:UnexplainedVerdict rdf:type owl:Class ;
-                        owl:equivalentClass [ owl:intersectionOf ( locx:Verdict
-                                                                   [ rdf:type owl:Restriction ;
-                                                                     owl:onProperty locx:disagreementType ;
-                                                                     owl:hasValue locx:Unexplained
-                                                                   ]
-                                                                 ) ;
-                                              rdf:type owl:Class
-                                            ] ;
-                        rdfs:comment "A verdict with disagreement type not explained by context."@en ;
-                        rdfs:label "unexplained verdict"@en .
 
 
 ###  http://example.org/locx/UninformativeVerdict
@@ -2106,13 +2241,17 @@ locx:VerdictOutcome rdf:type owl:Class ;
                     owl:equivalentClass [ rdf:type owl:Class ;
                                           owl:oneOf ( locx:Conflicting
                                                       locx:Consistent
+                                                      locx:ContextSpecificConflict
+                                                      locx:ContextSpecificNovel
+                                                      locx:ContextSpecificRefinement
+                                                      locx:Controversial
                                                       locx:Error
                                                       locx:Novel
                                                       locx:Refinement
                                                       locx:Uninformative
                                                     )
                                         ] ;
-                    rdfs:comment "How an assertion compares with the GOA rows of the same protein along the GO hierarchy of its location."@en ;
+                    rdfs:comment "How an assertion compares with the GOA rows of the same protein along the GO hierarchy of its location. Refinement, novel and conflicting are for context-free assertions; a context-dependent assertion gets their context-specific forms instead."@en ;
                     rdfs:label "verdict outcome"@en .
 
 
@@ -2361,6 +2500,7 @@ locx:BasalConditions rdf:type owl:NamedIndividual ,
 ###  http://example.org/locx/CancerCells
 locx:CancerCells rdf:type owl:NamedIndividual ,
                           locx:CellSourceCategory ,
+                          locx:ConditionCategory ,
                           locx:ContextCategory ;
                  locx:token "cancer_cells"^^xsd:string ;
                  rdfs:comment "Cells or tissue from a cancer, named by the cancer rather than by a cell line, as the material a claim was observed in: breast cancer cells, HCC cells, glioma cells, leukemia cells, cancer stem cells, circulating tumour cells, tumour tissue. A named cancer cell line (HeLa, MCF-7) is a cell line instead. Cancer stated as a condition the cells or tissue are in, compared with a normal state (in tumour versus normal tissue, in patients with breast cancer), is a disease or infection."@en ;
@@ -2407,7 +2547,7 @@ locx:ComputationalEvidence rdf:type owl:NamedIndividual ,
 locx:Conflicting rdf:type owl:NamedIndividual ,
                           locx:VerdictOutcome ;
                  locx:token "conflicting"^^xsd:string ;
-                 rdfs:comment "GOA says the opposite (NOT vs present, or positive vs absent)."@en ;
+                 rdfs:comment "A context-free assertion for which GOA says the opposite (NOT vs present, or positive vs absent) and has no row that agrees with it; with rows on both sides the outcome is controversial."@en ;
                  rdfs:label "conflicting"@en .
 
 
@@ -2419,12 +2559,36 @@ locx:Consistent rdf:type owl:NamedIndividual ,
                 rdfs:label "consistent"@en .
 
 
-###  http://example.org/locx/ContextSpecific
-locx:ContextSpecific rdf:type owl:NamedIndividual ,
-                              locx:DisagreementType ;
-                     locx:token "context_specific"^^xsd:string ;
-                     rdfs:comment "Every valid claim backing the assertion states a condition that counts as a context, and not every claim a perturbation: the location may hold only under those conditions."@en ;
-                     rdfs:label "context-specific"@en .
+###  http://example.org/locx/ContextSpecificConflict
+locx:ContextSpecificConflict rdf:type owl:NamedIndividual ,
+                                      locx:VerdictOutcome ;
+                             locx:token "context_specific_conflict"^^xsd:string ;
+                             rdfs:comment "A context-dependent assertion for which GOA says the opposite and has no row that agrees with it: the papers state the condition under which it holds, so it does not contradict GOA's general statement."@en ;
+                             rdfs:label "context-specific conflict"@en .
+
+
+###  http://example.org/locx/ContextSpecificNovel
+locx:ContextSpecificNovel rdf:type owl:NamedIndividual ,
+                                   locx:VerdictOutcome ;
+                          locx:token "context_specific_novel"^^xsd:string ;
+                          rdfs:comment "A context-dependent assertion with nothing in GOA along its location's lineage: a location reported under a condition that GOA does not have."@en ;
+                          rdfs:label "context-specific novel"@en .
+
+
+###  http://example.org/locx/ContextSpecificRefinement
+locx:ContextSpecificRefinement rdf:type owl:NamedIndividual ,
+                                        locx:VerdictOutcome ;
+                               locx:token "context_specific_refinement"^^xsd:string ;
+                               rdfs:comment "A context-dependent assertion for which GOA has only broader terms: the papers name a more specific location under a condition."@en ;
+                               rdfs:label "context-specific refinement"@en .
+
+
+###  http://example.org/locx/Controversial
+locx:Controversial rdf:type owl:NamedIndividual ,
+                            locx:VerdictOutcome ;
+                   locx:token "controversial"^^xsd:string ;
+                   rdfs:comment "GOA has rows on both sides along the location's lineage: one that agrees with the assertion and one that says the opposite (located and NOT located). The curated literature disagrees; the assertion's papers side with one camp. Checked before conflicting, for context-free and context-dependent assertions alike."@en ;
+                   rdfs:label "controversial"@en .
 
 
 ###  http://example.org/locx/CuratorStatementEvidence
@@ -2720,7 +2884,7 @@ locx:Perturbation rdf:type owl:NamedIndividual ,
 locx:PerturbationOnly rdf:type owl:NamedIndividual ,
                                locx:DisagreementType ;
                       locx:token "perturbation_only"^^xsd:string ;
-                      rdfs:comment "Every valid claim backing the assertion states an experimental perturbation: the location may not hold for the unperturbed protein."@en ;
+                      rdfs:comment "A context-specific conflict or context-specific novel verdict whose valid claims all state an experimental perturbation: the location may not hold for the unperturbed protein."@en ;
                       rdfs:label "perturbation only"@en .
 
 
@@ -2844,14 +3008,6 @@ locx:TooGenericLocation rdf:type owl:NamedIndividual ,
                         rdfs:label "too generic location"@en .
 
 
-###  http://example.org/locx/Unexplained
-locx:Unexplained rdf:type owl:NamedIndividual ,
-                          locx:DisagreementType ;
-                 locx:token "unexplained"^^xsd:string ;
-                 rdfs:comment "At least one valid claim backing the assertion states no condition that counts as a context: the claims' conditions do not explain the disagreement."@en ;
-                 rdfs:label "not explained by context"@en .
-
-
 ###  http://example.org/locx/Uninformative
 locx:Uninformative rdf:type owl:NamedIndividual ,
                             locx:VerdictOutcome ;
@@ -2953,7 +3109,10 @@ obo:UBERON_0000479 locx:tooGeneric "true"^^xsd:boolean .
                         locx:ComputationalEvidence
                         locx:Conflicting
                         locx:Consistent
-                        locx:ContextSpecific
+                        locx:ContextSpecificConflict
+                        locx:ContextSpecificNovel
+                        locx:ContextSpecificRefinement
+                        locx:Controversial
                         locx:CuratorStatementEvidence
                         locx:DevelopmentalStage
                         locx:DiseaseOrInfection
@@ -3003,7 +3162,6 @@ obo:UBERON_0000479 locx:tooGeneric "true"^^xsd:boolean .
                         locx:StimulusOrStress
                         locx:TissueOrOrgan
                         locx:TooGenericLocation
-                        locx:Unexplained
                         locx:Uninformative
                         locx:UnspecifiedCells
                       )

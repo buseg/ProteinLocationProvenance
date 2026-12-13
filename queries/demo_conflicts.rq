@@ -1,17 +1,26 @@
-# Demo / Conflicts: assertions whose verdict is Conflicting, with the GOA rows behind it (relation and evidence as RO
-# and ECO labels, from the official releases)
+# Demo / Conflicts: assertions that GOA contradicts: conflicting (context-free assertions), context-specific
+# conflicts (the papers state a condition) and controversial (GOA also has a row that agrees), whether it is context-dependent, whether every claim is a
+# perturbation (verdicts_03_disagreement.ru), the strongest GO evidence category of the GOA rows behind the verdict
+# and those rows (relation and evidence as RO and ECO labels, official releases);: GOA also has a
+# row that agrees with the assertion
 PREFIX rdf:      <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX locx:     <http://example.org/locx/>
 PREFIX rdfs:     <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX skos:     <http://www.w3.org/2004/02/skos/core#>
 PREFIX up:       <http://purl.uniprot.org/core/>
-SELECT ?a ?symbol ?label ?polarity ?nGroups ?nPapers ?context
+SELECT ?a ?protein ?symbol ?label ?polarity ?outcome ?contextDependent ?nGroups ?nPapers ?nFinding ?evidence
+       ?perturbationOnly
        (GROUP_CONCAT(DISTINCT CONCAT(IF(?gpol = locx:Absent, "NOT ", ""), ?q, " ", ?glabel, " [", ?ev, "]"); separator="; ") AS ?goa)
 WHERE {
-  GRAPH <urn:locx:graph:verdicts>  { ?vd locx:about ?a ; locx:outcome locx:Conflicting ; locx:goaMatch ?g . }
-  GRAPH <urn:locx:graph:support>   { ?sp locx:about ?a ; locx:nGroups ?nGroups ; locx:nPapers ?nPapers . }
-  BIND (EXISTS { GRAPH <urn:locx:graph:inferred> { ?a a locx:ContextDependentAssertion } } AS ?context)   # defined class, filled by the reasoner
-  GRAPH <urn:locx:graph:assertions> { ?a locx:protein ?protein ; locx:location/rdf:type ?term ; locx:polarity ?polarity . }
+  VALUES ?o { locx:Controversial locx:Conflicting locx:ContextSpecificConflict }
+  GRAPH <urn:locx:graph:verdicts>  { ?vd locx:about ?a ; locx:outcome ?o ; locx:goaMatch ?g . }
+  BIND (STRAFTER(STR(?o), "http://example.org/locx/") AS ?outcome)
+  GRAPH <urn:locx:graph:support>   { ?sp locx:about ?a ; locx:nGroups ?nGroups ; locx:nPapers ?nPapers ; locx:nPapersFinding ?nFinding . }
+  OPTIONAL { GRAPH <urn:locx:graph:verdicts> { ?vd locx:strongestEvidence ?evCategory }
+             GRAPH <urn:locx:graph:ontology> { ?evCategory locx:token ?evidence } }
+  BIND (EXISTS { GRAPH <urn:locx:graph:verdicts> { ?vd locx:disagreementType locx:PerturbationOnly } } AS ?perturbationOnly)
+  GRAPH <urn:locx:graph:assertions> { ?a locx:protein ?protein ; locx:location/rdf:type ?term ; locx:polarity ?polarity ;
+                                         locx:contextDependent ?contextDependent . }
   { SELECT ?protein (MIN(?s) AS ?symbol) WHERE {   # gene symbol (UniProt: up:encodedBy -> skos:prefLabel)
       GRAPH <urn:locx:graph:uniprot-human> { ?protein up:encodedBy/skos:prefLabel ?s . } } GROUP BY ?protein }
   GRAPH <urn:locx:graph:go>        { ?term rdfs:label ?label . }
@@ -20,5 +29,6 @@ WHERE {
   GRAPH <urn:locx:graph:eco>       { ?eco rdfs:label ?ev . }
   GRAPH <urn:locx:graph:go>        { ?gt rdfs:label ?glabel . }
 }
-GROUP BY ?a ?symbol ?label ?polarity ?nGroups ?nPapers ?context
+GROUP BY ?a ?protein ?symbol ?label ?polarity ?outcome ?contextDependent ?nGroups ?nPapers ?nFinding ?evidence
+         ?perturbationOnly
 ORDER BY DESC(?nGroups) DESC(?nPapers) ?symbol

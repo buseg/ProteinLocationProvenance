@@ -27,7 +27,14 @@ from locx import ontology as O  # noqa: E402
 
 RUNS = DATA / "runs"
 G = CFG["graphs"]
-VERDICTS = ["Consistent", "Refinement", "Novel", "Conflicting", "Uninformative", "Error"]
+from locx.kg.claims_rdf import assertion_id  # noqa: E402
+from locx.analysis.verdicts import KINDS, VERDICTS   # noqa: E402  (outcomes in order; context kinds)
+LABEL = {"ContextSpecificRefinement": "Context-specific refinement", "ContextSpecificNovel": "Context-specific novel",
+         "ContextSpecificConflict": "Context-specific conflict"}   # display names of the outcomes
+
+
+def vl(v):
+    return LABEL.get(v, v)
 # reference palette (dataviz skill), light mode
 SURFACE, INK, INK2, GRID = "#fcfcfb", "#0b0b0b", "#52514e", "#e4e3df"
 BLUE, ORANGE = "#2a78d6", "#eb6834"
@@ -71,9 +78,10 @@ def label_bars(ax, bars, fmt):
 def figures(verdicts, claims, stats_rows, silver):
     files = []
     # 1. verdict distribution
-    fig, ax = plt.subplots(figsize=(8, 4.5), dpi=150)
+    fig, ax = plt.subplots(figsize=(11, 4.8), dpi=150)
     vs = [v for v in VERDICTS if verdicts["verdicts"][v]]
-    bars = ax.bar(vs, [verdicts["verdicts"][v] for v in vs], width=0.55, color=BLUE)
+    bars = ax.bar([vl(v).replace("Context-specific ", "Context-specific\n") for v in vs],
+                  [verdicts["verdicts"][v] for v in vs], width=0.6, color=BLUE)
     label_bars(ax, bars, lambda h: f"{int(h):,}")
     style(ax, f"Verdicts of {verdicts['assertions']:,} assertions against GOA", "assertions")
     fig.tight_layout()
@@ -163,12 +171,17 @@ NEXT_STEPS = [
     "**Human Protein Atlas** as a second reference; **orthology mapping** for mouse / rat studies.",
     "**Abstract-level claims** (protein and location in different sentences), compared with sentence-level claims.",
     "**Demo speed**: fetch the all-assertions table as TSV and warm the cache on start (first-load times in `reports/demo_check.json`).",
+    "**Cell types against GOA's cell contexts**: GOA records some annotations with a cell type or tissue (annotation "
+    "extensions). Cell types are not part of the verdict; compare each claim's grounded cell type with them (GOA "
+    "records it in the same or a narrower cell type, only in a broader one, or the opposite in the same cell type); "
+    "one assertion mixes claims about different cells, so the comparison belongs to the claim, not the assertion's "
+    "verdict.",
 ]
 
 
 # --- contexts ---------------------------------------------------------------------------------------
 def contexts_section() -> list[str]:
-    """Context categories, disagreement types, grounding to CL / UBERON / Cellosaurus and the comparison with GOA's
+    """Context categories, contexts in the verdicts, grounding to CL / UBERON / Cellosaurus and the comparison with GOA's
     contexts, from the runs' run.json, reports/context_eval.json, reports/grounding_eval.json,
     reports/context_goa.json and live queries."""
     if not (REPORTS / "context_goa.json").exists():
@@ -196,15 +209,16 @@ def contexts_section() -> list[str]:
     dis = defaultdict(dict)
     for r in fuseki.select((QUERIES / "report_disagreement_types.rq").read_text()):
         dis[r["outcome"]][r["type"]] = int(r["n"])
-    types = ["ContextSpecific", "PerturbationOnly", "Unexplained"]
-    md += ["**Disagreement types** (`queries/verdicts_03_disagreement.ru`): for conflicting and novel assertions, whether "
-           "every valid claim behind them states a condition (context specific; perturbation only when every one is a "
-           "perturbation) or at least one states none (unexplained):", ""]
-    md += table(["verdict", "context specific", "perturbation only", "unexplained"],
-                [[o] + [f"{dis[o].get(t, 0):,}" for t in types] for o in ("Conflicting", "Novel")])
+    po = {o: dis[o].get("PerturbationOnly", 0) for o in ("ContextSpecificConflict", "ContextSpecificNovel")}
     qm = sum(d.get("QualifierMismatch", 0) for d in dis.values())
-    md += ["", f"Qualifier mismatch (a GOA NOT row whose relation is not a location relation, e.g. NOT is active in; "
-           f"not counted as a conflict): {qm} assertions.", ""]
+    md += ["**Contexts in the verdicts.** The categories decide whether a claim is context-dependent (a condition "
+           "category, including cancer cells; section 5), so a disagreement with GOA that a condition explains is a "
+           "context-specific outcome of its own. "
+           f"Perturbation only (`queries/verdicts_03_disagreement.ru`; every claim of a context-dependent assertion "
+           f"states a knockdown, mutant, inhibitor or similar): {po['ContextSpecificConflict']:,} context-specific "
+           f"conflicts and {po['ContextSpecificNovel']:,} context-specific novel assertions. Qualifier mismatch (a GOA "
+           f"NOT row whose relation is not a location relation, e.g. NOT is active in; not counted as a conflict): "
+           f"{qm} assertions.", ""]
     rows = fuseki.select((QUERIES / "report_context_grounding.rq").read_text())
     by = defaultdict(lambda: defaultdict(int))
     for r in rows:
@@ -251,7 +265,7 @@ def worked_examples(run_id, claims, stats, papers, notes):
         f"PREFIX locx: <{LOCX}> SELECT ?m ?cid WHERE {{ GRAPH <{run_graph}> {{ ?m locx:claimId ?cid }} }}")}
     by_a = defaultdict(list)
     for c in claims:
-        by_a[f"{c['protein']['uniprot']}_{c['location']['go_id'].replace(':', '_')}_{c['polarity']}"].append(c)
+        by_a[assertion_id(c)].append(c)
     ok = lambda c: (c["source_type"] == "finding" and not {"protein_coref", "location_coref", "too_generic"} & set(c["flags"]))  # noqa: E731
     q_ex = (QUERIES / "worked_example.rq").read_text()
     q_goa = (QUERIES / "goa_for_protein.rq").read_text()
@@ -271,7 +285,7 @@ def worked_examples(run_id, claims, stats, papers, notes):
                 break
         if not chosen:
             continue
-        out += [f"### {v}", ""]
+        out += [f"### {vl(v)}", ""]
         for s, c in chosen:
             m = mention_iri[c["claim_id"]]
             rows = fuseki.select(q_ex.replace("%RUN_GRAPH%", run_graph).replace("%MENTION%", m)
@@ -281,7 +295,7 @@ def worked_examples(run_id, claims, stats, papers, notes):
             authors = [a["name"] for a in p.get("authors") or [] if a.get("name")]
             auth = ", ".join(authors[:3]) + (" et al." if len(authors) > 3 else "")
             out.append(f"**{s['symbol']} — {s['location']} ({s['polarity']})** · {s['n_papers']} paper(s), "
-                       f"{s['n_groups']} author group(s){' · context-dependent' if s['context'] == 'True' else ''}")
+                       f"{s['n_groups']} author group(s) · context: {s['context_kind']}")
             out.append("")
             out.append(f"> {r0['sentence']}")
             out.append(">")
@@ -354,8 +368,6 @@ def main():
     claims = [c for c in claims_all if c["valid"]]
     with open(REPORTS / "assertion_stats.tsv") as f:
         stats = list(csv.DictReader(f, delimiter="\t"))
-    for s in stats:
-        s["assertion"] = f"{s['uniprot']}_{s['go_id'].replace(':', '_')}_{s['polarity']}"
     papers = {p["pmid"]: p for p in read_jsonl(INTERIM / "papers.jsonl")}
     cands = {r["pmid"] for r in read_jsonl(INTERIM / "candidates.jsonl")}
     raw = {}
@@ -491,15 +503,30 @@ def main():
            + f". SHACL gate shapes conform: {rdf['gate_conforms']}. Repair loop: not built (Later).", ""]
 
     md += ["## 5. Verdicts", ""]
+    n_conf_absent = sum(1 for r in stats if r["verdict"] == "Conflicting" and r["polarity"] == "absent")
     md += table(["verdict", "assertions", "share", "silver", "discovery"],
-                [[v, f"{ver['verdicts'][v]:,}", pct(ver["verdicts_share"][v]), ver["per_tier"]["silver"][v],
+                [[vl(v), f"{ver['verdicts'][v]:,}", pct(ver["verdicts_share"][v]), ver["per_tier"]["silver"][v],
                   ver["per_tier"]["discovery"][v]] for v in VERDICTS])
     ev = ver["goa_evidence_behind_verdict"]
-    md += ["", f"{ver['assertions']:,} assertions (unique protein + GO term + polarity). GOA rows behind the verdict include "
+    bk = ver["by_kind"]
+    md += ["", f"{ver['assertions']:,} assertions: unique protein + GO term + polarity + **with or without context**. "
+           "A claim whose free-text contexts include a condition (a condition category: a stimulus or stress, a "
+           "perturbation, a disease, cancer cells, a cell-cycle phase ...) is context-dependent; claims with and without "
+           "a condition make different assertions. Cell lines, cell types and tissues are not a condition: they say "
+           "where a location was observed. A context-dependent assertion that GOA contradicts is a context-specific "
+           "conflict, not a conflict: the papers name the condition under which it holds (axiom: a conflicting verdict "
+           "is about a context-free assertion). Refinement and novel take a context-specific form the same way. When "
+           "GOA itself has rows on both sides along the lineage (located and NOT located), the assertion is "
+           "controversial, with or without context: the curated literature disagrees. Assertions by context and "
+           "outcome:", ""]
+    md += table(["context", "assertions"] + [vl(v) for v in VERDICTS if ver["verdicts"][v]],
+                [[k, f"{sum(bk[k].values()):,}"] + [f"{bk[k][v]:,}" for v in VERDICTS if ver["verdicts"][v]] for k in KINDS])
+    md += ["", f"GOA rows behind the verdict include "
            f"experimental evidence for {ev['Consistent'].get('experimental', 0):,} of {sum(ev['Consistent'].values()):,} consistent, "
            f"{ev['Refinement'].get('experimental', 0)} of {sum(ev['Refinement'].values())} refinement and "
-           f"{ev['Conflicting'].get('experimental', 0)} of {sum(ev['Conflicting'].values())} conflicting assertions. "
-           f"Context-dependent (a supporting mention states a condition): {ver['context_dependent']:,}. "
+           f"{ev['Conflicting'].get('experimental', 0)} of {sum(ev['Conflicting'].values())} conflicting and "
+           f"{ev['ContextSpecificConflict'].get('experimental', 0):,} of {sum(ev['ContextSpecificConflict'].values()):,} "
+           "context-specific conflicting assertions. "
            f"Supported by a paper that GOA itself cites: {ver['curated_from_same_paper']:,}.", ""]
     sup = ver.get("support_by_verdict")
     if sup:
@@ -531,8 +558,8 @@ def main():
            "p27, Drp1, COX-2 …; `reports/synonym_stats.md`), but some remain among the top novel assertions: names of "
            "viral proteins mapped to human genes (HIV-1 Tat → TAT, tyrosine aminotransferase) and a trigger credited "
            "with the movement it causes (TNF-induced NF-κB nuclear translocation read as TNF in the nucleus). "
-           "Conflicting is mostly absent-polarity claims (translocation / disease context) against GOA nucleus "
-           "annotations. Author groups are approximate (no disambiguation without ORCID; very common name keys can "
+           f"Of the {ver['verdicts']['Conflicting']:,} conflicts, {n_conf_absent:,} are papers saying a protein is "
+           "NOT at a location that GOA has. Author groups are approximate (no disambiguation without ORCID; very common name keys can "
            "chain unrelated labs into one group).", ""]
 
     md += ["## 6. Evaluation", ""]

@@ -1,11 +1,13 @@
 # Demo / Provenance graph: every GOA row linked to the assertion (same term, narrower, broader), with the parts of its
 # contexts (locx:GOAContext: an RO relation and a term, e.g. part of CL:0000540). One row per GOA row and context part.
+# ?ourLink: how a cell type or tissue grounded from this assertion's claims relates to the GOA context (same, GOA
+# narrower, GOA broader; queries/verdicts_04_context_links.ru).
 PREFIX rdf:      <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX locx:     <http://example.org/locx/>
 PREFIX dcterms:  <http://purl.org/dc/terms/>
 PREFIX rdfs:     <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX foaf:     <http://xmlns.com/foaf/0.1/>
-SELECT ?link ?t ?label ?qualifier ?negated ?evidence ?evGroup ?source ?assignedBy ?context ?contextRelation ?contextTerm ?contextTermLabel
+SELECT ?link ?t ?label ?qualifier ?negated ?eco ?evidence ?evGroup ?date ?source ?assignedBy ?context ?contextRelation ?contextTerm ?contextTermLabel ?ourLink
 WHERE {
   GRAPH <urn:locx:graph:verdicts> {
     ?vd locx:about <%ASSERTION%> .
@@ -15,6 +17,7 @@ WHERE {
   }
   GRAPH <urn:locx:graph:goa-human> { ?g locx:location/rdf:type ?t ; locx:relation ?rel ; locx:polarity ?pol ; locx:evidence/rdf:type ?eco .
                                      OPTIONAL { ?g dcterms:source ?source }
+                                     OPTIONAL { ?g dcterms:date ?date }
                                      OPTIONAL { ?g locx:assignedBy/foaf:name ?assignedBy } }
   GRAPH <urn:locx:graph:ro>        { ?rel rdfs:label ?qualifier . }       # RO's label, e.g. "located in"
   GRAPH <urn:locx:graph:eco>       { ?eco rdfs:label ?evidence . }        # ECO's label
@@ -26,7 +29,16 @@ WHERE {
   OPTIONAL { GRAPH <urn:locx:graph:goa-human> { ?g locx:hasContext ?context . ?context locx:contextPart ?part .
                                                 ?part locx:contextRelation ?crel ; locx:contextTerm ?contextTerm }
              GRAPH <urn:locx:graph:ro> { ?crel rdfs:label ?contextRelation }
-             OPTIONAL { GRAPH <urn:locx:graph:go> { ?contextTerm rdfs:label ?contextTermLabel } } }   # GO terms have labels here
+             OPTIONAL { GRAPH ?termGraph { ?contextTerm rdfs:label ?contextTermLabel }      # GO, CL and UBERON terms have labels here
+                        VALUES ?termGraph { <urn:locx:graph:go> <urn:locx:graph:cl> <urn:locx:graph:uberon> } }
+             OPTIONAL { { SELECT ?context (GROUP_CONCAT(DISTINCT ?lk; separator=", ") AS ?ourLink) WHERE {
+               GRAPH <%RUN_GRAPH%> { ?claim locx:asserts <%ASSERTION%> ; locx:hasContext ?ftc . }
+               GRAPH <urn:locx:graph:context-groundings> { ?ftc locx:groundedAs ?gc . }
+               GRAPH <urn:locx:graph:verdicts> {
+                 { ?gc locx:goaContextSame ?context .     BIND ("same" AS ?lk) } UNION
+                 { ?gc locx:goaContextNarrower ?context . BIND ("GOA narrower" AS ?lk) } UNION
+                 { ?gc locx:goaContextBroader ?context .  BIND ("GOA broader" AS ?lk) } }
+             } GROUP BY ?context } } }   # only for rows with a context
   BIND (?pol = locx:Absent AS ?negated)
   GRAPH <urn:locx:graph:go>        { ?t rdfs:label ?label . }
 }

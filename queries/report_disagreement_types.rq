@@ -1,6 +1,5 @@
 # Report (make report): verdicts per outcome and disagreement type (queries/verdicts_03_disagreement.ru):
-#   for conflicting and novel verdicts whether the claims behind them state a condition (context specific,
-#   perturbation only) or not (unexplained); qualifier mismatch for any outcome.
+#   perturbation only for context-specific conflicts and novels; qualifier mismatch for any outcome.
 PREFIX locx: <http://example.org/locx/>
 SELECT ?outcome ?type (COUNT(DISTINCT ?v) AS ?n)
 WHERE {

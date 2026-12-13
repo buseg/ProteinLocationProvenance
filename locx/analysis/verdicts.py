@@ -7,7 +7,8 @@ file, the assertions, and the rule files. Runs after the support process (locx/a
 
 1. queries/verdicts_01_goa_links.ru, verdicts_02_rules.ru: one locx:Verdict per assertion with its outcome, the GOA
    rows behind it, the strongest GO evidence category (ECO hierarchy + locx ontology) and same-paper curation.
-2. Reports: verdicts.json, assertion_stats.tsv, top_novel.tsv, top_conflicting.tsv (outcomes joined with the support
+2. Reports: verdicts.json, assertion_stats.tsv, top_novel.tsv, top_conflicting.tsv,
+   top_context_specific_conflict.tsv (outcomes joined with the support
    counts in data/interim/support_stats.jsonl).
 The verdicts graph is rebuilt from scratch; a non-empty graph is only dropped with --replace.
 """
@@ -26,10 +27,16 @@ from locx.config import CFG, INTERIM, QUERIES, RDF, REPORTS
 from locx.io import read_jsonl
 from locx.kg import fuseki
 from locx.kg.ttl import LOCX, lit
+from locx.analysis.support import kind_name
 
 G = CFG["graphs"]
 V = G["verdicts"]
-VERDICTS = ["Consistent", "Refinement", "Novel", "Conflicting", "Uninformative", "Error"]
+# outcomes; the three context-specific ones only for context-dependent assertions (queries/verdicts_02_rules.ru)
+VERDICTS = ["Consistent", "Refinement", "ContextSpecificRefinement", "Novel", "ContextSpecificNovel", "Controversial",
+            "Conflicting", "ContextSpecificConflict", "Uninformative", "Error"]
+KINDS = ("no context", "context")
+GOA_BACKED = ("Consistent", "Refinement", "ContextSpecificRefinement", "Controversial", "Conflicting",
+              "ContextSpecificConflict")
 RULES = ("verdicts_01_goa_links.ru", "verdicts_02_rules.ru", "verdicts_03_disagreement.ru", "verdicts_04_context_links.ru")
 
 
@@ -167,7 +174,7 @@ def main():
                       "curated_from_same_paper": r.get("same") == "true"}
     stats = {}
     for s in read_jsonl(INTERIM / "support_stats.jsonl"):
-        stats[s["assertion"]] = {**s, **verdict.get(s["assertion"], {"verdict": "MISSING"})}
+        stats[s["assertion"]] = {**s, **verdict.get(s["assertion"], {"verdict": "MISSING"}), "context_kind": kind_name(s)}
     missing = [k for k in stats if k not in verdict]
     if missing or len(verdict) != len(stats):
         sys.exit(f"[verdicts] {len(stats)} assertions with support, {len(verdict)} verdicts; missing {missing[:5]}")
@@ -182,7 +189,7 @@ def main():
     dist = Counter(s["verdict"] for s in stats.values())
     per_tier = {t: Counter(s["verdict"] for s in stats.values() if t in s["tiers"]) for t in ("silver", "discovery")}
     ev = {v: Counter("experimental" if s["goa_experimental"] else "non-experimental only"
-                     for s in stats.values() if s["verdict"] == v) for v in ("Consistent", "Refinement", "Conflicting")}
+                     for s in stats.values() if s["verdict"] == v) for v in GOA_BACKED}
     out = {"run_id": a.run_id, "activity": act, "used": used, "assertions": len(stats),
            "verdicts": {v: dist[v] for v in VERDICTS},
            "verdicts_share": {v: round(dist[v] / len(stats), 3) for v in VERDICTS},
@@ -190,22 +197,23 @@ def main():
            "goa_evidence_behind_verdict": {v: dict(c) for v, c in ev.items()},
            "goa_evidence_group_behind_verdict": {
                v: {g: sum(1 for s in stats.values() if s["verdict"] == v and s["goa_evidence"] == g) for g in groups}
-               for v in ("Consistent", "Refinement", "Conflicting")},
+               for v in GOA_BACKED},
            "upgrade_candidates": {v: sum(1 for s in stats.values() if s["verdict"] == v and s["goa_evidence"]
                                          and evidence.RANK[s["goa_evidence"]] > evidence.RANK["high_throughput"])
                                   for v in ("Consistent", "Refinement")},
            "conflicting_with_experimental_goa": sum(1 for s in stats.values() if s["verdict"] == "Conflicting"
                                                     and s["goa_evidence"] == "experimental"),
-           "context_dependent": sum(s["context"] for s in stats.values()),
+           "by_kind": {k: {v: sum(1 for s in stats.values() if s["context_kind"] == k and s["verdict"] == v)
+                           for v in VERDICTS} for k in KINDS},
            "curated_from_same_paper": sum(s["curated_from_same_paper"] for s in stats.values()),
            "novel_by_n_groups": dict(sorted(Counter(min(s["n_groups"], 5) for s in stats.values()
                                                     if s["verdict"] == "Novel").items())),
            "support_by_verdict": support_by_verdict(list(stats.values())),
            "triples": nv, "seconds": round(time.time() - t0)}
     (REPORTS / "verdicts.json").write_text(json.dumps(out, indent=2))
-    cols = ["symbol", "location", "go_id", "polarity", "verdict", "n_papers", "n_groups", "n_papers_finding",
+    cols = ["assertion", "symbol", "location", "go_id", "polarity", "context_kind", "verdict", "n_papers", "n_groups", "n_papers_finding",
             "n_papers_background", "n_papers_hedged", "n_claims", "year_first", "year_last", "n_journals",
-            "sum_citations", "n_opposing_papers", "curated_from_same_paper", "context", "goa_experimental", "goa_evidence",
+            "sum_citations", "n_opposing_papers", "curated_from_same_paper", "goa_experimental", "goa_evidence",
             "methods", "organisms", "conditions", "tiers", "uniprot", "pmids", "example_pmid", "example_sentence"]
 
     def write(path, items):
@@ -219,10 +227,11 @@ def main():
     write(REPORTS / "assertion_stats.tsv", ranked)
     write(REPORTS / "top_novel.tsv", [s for s in ranked if s["verdict"] == "Novel"][:20])
     write(REPORTS / "top_conflicting.tsv", [s for s in ranked if s["verdict"] == "Conflicting"][:20])
+    write(REPORTS / "top_context_specific_conflict.tsv", [s for s in ranked if s["verdict"] == "ContextSpecificConflict"][:20])
     print(f"[verdicts] {len(stats)} assertions: " + ", ".join(f"{v} {dist[v]} ({dist[v] / len(stats):.0%})" for v in VERDICTS))
     print(f"  strongest GOA evidence: {out['goa_evidence_group_behind_verdict']}")
     print(f"  upgrade candidates {out['upgrade_candidates']}, conflicting with experimental GOA "
-          f"{out['conflicting_with_experimental_goa']}, context-dependent {out['context_dependent']}, "
+          f"{out['conflicting_with_experimental_goa']}, "
           f"curated from same paper {out['curated_from_same_paper']}")
     print(f"[verdicts] {V}: {nv} triples -> reports/verdicts.json, assertion_stats.tsv ({out['seconds']} s)")
 

@@ -8,12 +8,19 @@
 #                 present assertion                          absent assertion
 # Error           no valid claim (sanity check)              same
 # Uninformative   T is too generic                           same
+# Controversial   GOA has rows on both sides: one as for     same
+#                 Consistent and one as for Conflicting
 # Conflicting     absent GOA row on T or broader whose       present GOA row on T or narrower
 #                 relation is a location relation
 # Consistent      present GOA row on T or narrower           absent GOA row on T or broader
 # Refinement      present GOA rows only on broader terms     -
 #                 that are not too generic
 # Novel           anything else                              anything else
+#
+# An assertion is context-dependent when its claims state a condition (locx:contextDependent, set by the RDF build;
+# cancer cells count as a condition). For those, three outcomes take a context-specific form: Refinement ->
+# ContextSpecificRefinement, Novel -> ContextSpecificNovel, Conflicting -> ContextSpecificConflict. A conflict is
+# therefore always about a context-free assertion (axiom on locx:ConflictingVerdict in the ontology).
 
 PREFIX rdf:      <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 PREFIX locx: <http://example.org/locx/>
@@ -39,10 +46,47 @@ WHERE {
   FILTER NOT EXISTS { GRAPH <urn:locx:graph:verdicts> { ?v locx:outcome ?any } }
 } ;
 
-# Conflicting
-INSERT { GRAPH <urn:locx:graph:verdicts> { ?v locx:outcome locx:Conflicting ; locx:goaMatch ?g } }
+# Controversial: GOA has rows on both sides along the lineage, one that would make the assertion consistent and one
+# that would make it conflicting (the curated literature disagrees); the rows of both sides become goaMatch.
+# Any context kind.
+INSERT { GRAPH <urn:locx:graph:verdicts> { ?v locx:outcome locx:Controversial ; locx:goaMatch ?g } }
+WHERE {
+  {
+    GRAPH <urn:locx:graph:verdicts>   { ?v locx:about ?a . }
+    GRAPH <urn:locx:graph:assertions> { ?a locx:polarity locx:Present . }
+    FILTER EXISTS { GRAPH <urn:locx:graph:verdicts>  { ?v locx:goaSame|locx:goaNarrower ?ga . }
+                    GRAPH <urn:locx:graph:goa-human> { ?ga locx:polarity locx:Present . } }
+    FILTER EXISTS { GRAPH <urn:locx:graph:verdicts>  { ?v locx:goaSame|locx:goaBroader ?go . }
+                    GRAPH <urn:locx:graph:goa-human> { ?go locx:polarity locx:Absent ; locx:relation ?ro . }
+                    GRAPH <urn:locx:graph:ontology>  { ?ro locx:locationRelation true . } }
+    { GRAPH <urn:locx:graph:verdicts>  { ?v locx:goaSame|locx:goaNarrower ?g . }
+      GRAPH <urn:locx:graph:goa-human> { ?g locx:polarity locx:Present . } }
+    UNION
+    { GRAPH <urn:locx:graph:verdicts>  { ?v locx:goaSame|locx:goaBroader ?g . }
+      GRAPH <urn:locx:graph:goa-human> { ?g locx:polarity locx:Absent ; locx:relation ?rel . }
+      GRAPH <urn:locx:graph:ontology>  { ?rel locx:locationRelation true . } }
+  } UNION {
+    GRAPH <urn:locx:graph:verdicts>   { ?v locx:about ?a . }
+    GRAPH <urn:locx:graph:assertions> { ?a locx:polarity locx:Absent . }
+    FILTER EXISTS { GRAPH <urn:locx:graph:verdicts>  { ?v locx:goaSame|locx:goaBroader ?ga . }
+                    GRAPH <urn:locx:graph:goa-human> { ?ga locx:polarity locx:Absent . } }
+    FILTER EXISTS { GRAPH <urn:locx:graph:verdicts>  { ?v locx:goaSame|locx:goaNarrower ?go . }
+                    GRAPH <urn:locx:graph:goa-human> { ?go locx:polarity locx:Present . } }
+    { GRAPH <urn:locx:graph:verdicts>  { ?v locx:goaSame|locx:goaBroader ?g . }
+      GRAPH <urn:locx:graph:goa-human> { ?g locx:polarity locx:Absent . } }
+    UNION
+    { GRAPH <urn:locx:graph:verdicts>  { ?v locx:goaSame|locx:goaNarrower ?g . }
+      GRAPH <urn:locx:graph:goa-human> { ?g locx:polarity locx:Present . } }
+  }
+  FILTER NOT EXISTS { GRAPH <urn:locx:graph:verdicts> { ?v locx:outcome ?any } }
+} ;
+
+# Conflicting (context-free) or context-specific conflict
+INSERT { GRAPH <urn:locx:graph:verdicts> { ?v locx:outcome ?o ; locx:goaMatch ?g } }
 WHERE {
   GRAPH <urn:locx:graph:verdicts> { ?v locx:about ?a . }
+  GRAPH <urn:locx:graph:assertions> { ?a locx:contextDependent ?cd . }
+  BIND (IF(?cd, locx:ContextSpecificConflict, locx:Conflicting) AS ?o)
   {
     GRAPH <urn:locx:graph:assertions> { ?a locx:polarity locx:Present . }
     GRAPH <urn:locx:graph:verdicts>   { ?v locx:goaSame|locx:goaBroader ?g . }
@@ -72,9 +116,12 @@ WHERE {
   FILTER NOT EXISTS { GRAPH <urn:locx:graph:verdicts> { ?v locx:outcome ?any } }
 } ;
 
-# Refinement (present only): present GOA rows only on broader terms that are not too generic
-INSERT { GRAPH <urn:locx:graph:verdicts> { ?v locx:outcome locx:Refinement ; locx:goaMatch ?g } }
+# Refinement (present only): present GOA rows only on broader terms that are not too generic; context-specific
+# refinement for a context-dependent assertion
+INSERT { GRAPH <urn:locx:graph:verdicts> { ?v locx:outcome ?o ; locx:goaMatch ?g } }
 WHERE {
+  GRAPH <urn:locx:graph:assertions> { ?a locx:contextDependent ?cd . }
+  BIND (IF(?cd, locx:ContextSpecificRefinement, locx:Refinement) AS ?o)
   GRAPH <urn:locx:graph:verdicts>   { ?v locx:about ?a ; locx:goaBroader ?g . }
   GRAPH <urn:locx:graph:assertions> { ?a locx:polarity locx:Present . }
   GRAPH <urn:locx:graph:goa-human>  { ?g locx:polarity locx:Present ; locx:location/rdf:type ?u . }
@@ -82,10 +129,12 @@ WHERE {
   FILTER NOT EXISTS { GRAPH <urn:locx:graph:verdicts> { ?v locx:outcome ?any } }
 } ;
 
-# Novel
-INSERT { GRAPH <urn:locx:graph:verdicts> { ?v locx:outcome locx:Novel } }
+# Novel, or context-specific novel for a context-dependent assertion
+INSERT { GRAPH <urn:locx:graph:verdicts> { ?v locx:outcome ?o } }
 WHERE {
   GRAPH <urn:locx:graph:verdicts> { ?v locx:about ?a . }
+  GRAPH <urn:locx:graph:assertions> { ?a locx:contextDependent ?cd . }
+  BIND (IF(?cd, locx:ContextSpecificNovel, locx:Novel) AS ?o)
   FILTER NOT EXISTS { GRAPH <urn:locx:graph:verdicts> { ?v locx:outcome ?any } }
 } ;
 
