@@ -1,6 +1,6 @@
 """Draw the knowledge graph schema from reports/kg_schema.json (scripts/kg_schema.py):
 
-- reports/fig_kg_<part>.png/.svg for four parts of the graph (papers, claims, curation, uniprot): classes as boxes,
+- reports/fig_kg_<part>.png/.svg for five parts of the graph (papers, claims, contexts, curation, uniprot): classes as boxes,
   links between them as arrows, coloured by the named graph that stores the link; each box gives the class's
   superclass when our graphs state one (locx ontology, UniProt core, GO / ECO root) and how many fields each graph adds. Individuals typed with a class of an outside ontology (a location: a GO class; an
   evidence: an ECO class) are linked to that class with a dashed "is a" arrow (slides).
@@ -26,8 +26,11 @@ from locx.config import REPORTS  # noqa: E402
 SURFACE, INK, INK2, MUTED, LINE = "#fcfcfb", "#0b0b0b", "#52514e", "#8a8984", "#d6d5d0"
 # one fixed categorical slot per named graph (dataviz reference palette, light mode)
 GRAPH_COLOR = {"assertions": "#2a78d6", "run": "#eb6834", "goa-human": "#1baf7a", "uniprot-human": "#eda100",
-               "abstracts": "#e87ba4", "support": "#008300", "verdicts": "#6250d6", "papers": "#e34948"}
-# (the outside ontologies GO, ECO and UniProt locations are drawn as dashed boxes, not coloured by graph)
+               "abstracts": "#e87ba4", "support": "#008300", "verdicts": "#6250d6", "papers": "#e34948",
+               # the palette has eight slots: the two context graphs share one neutral swatch (their names are always
+               # printed next to it)
+               "contexts": "#52514e", "context-groundings": "#52514e"}
+# (the outside ontologies GO, ECO, CL, UBERON and UniProt locations are drawn as dashed boxes, not coloured by graph)
 NAME = {"fabio:JournalArticle": "Paper", "foaf:Person": "Person", "locx:Authorship": "Authorship",
         "locx:Claim": "Claim", "prov:SoftwareAgent": "Model (agent)", "locx:Assertion": "Assertion", "locx:CuratedAnnotation": "GOA annotation",
         "up:Protein": "Protein (UniProt)", "fabio:Journal": "Journal",
@@ -40,10 +43,12 @@ NAME = {"fabio:JournalArticle": "Paper", "foaf:Person": "Person", "locx:Authorsh
         "locx:SupportComputation": "Support computation", "locx:VerdictComputation": "Verdict computation",
         "locx:GOAContext": "GOA context", "locx:ContextPart": "Context part",
         "locx:FreeTextContext": "Free-text context", "GO class individual": "Location",
+        "locx:ContextClassification": "Context classification", "locx:ContextGrounding": "Context grounding",
+        "locx:GroundedContext": "Grounded context",
         "ECO class individual": "Evidence", "up:Structured_Name": "Protein names",
         "up:Resource": "GeneID link", "up:Attribution": "Evidence attribution", "up:Journal_Citation": "Citation",
         "UniProt located-in node": "Located-in node"}
-# the four parts: title, box centres (inches, 4 columns x 3 rows on a 17.6 x 10 canvas), outside classes drawn as
+# the five parts: title, box centres (inches, 4 columns x 3 rows on a 17.6 x 10 canvas), outside classes drawn as
 # extra boxes, and "is a" links from individuals to them
 C1, C2, C3, C4, R1, R2, R3 = 1.9, 6.4, 10.9, 15.4, 8.4, 5.0, 1.5
 # third line: the root class the term lies under (looked up as for the individuals of that kind), or a fixed text
@@ -60,6 +65,16 @@ PARTS = {
         "fabio:Abstract": (C4, R1), "locx:Claim": (C2, R2), "locx:Assertion": (C3, R2), "oa:SpecificResource": (C4, R2),
         "up:Protein": (C2, R3), "GO class individual": (C3, R3), "locx:FreeTextContext": (C1, R2)},
         {"GO term": ((C4, R3), GO_BOX)}, [("GO class individual", "GO term", "is a (rdf:type)")]),
+    "contexts": ("Contexts of claims: category, grounding and the link to GOA's contexts", {
+        "locx:Claim": (C1, R1), "locx:FreeTextContext": (C2, R1), "locx:ContextClassification": (C3, R1),
+        "prov:SoftwareAgent": (C4, R1), "locx:GroundedContext": (C2, R2), "locx:ContextGrounding": (C3, R2),
+        "locx:ContextPart": (C2, R3), "locx:GOAContext": (C3, R3), "locx:CuratedAnnotation": (C4, R3)},
+        {"Context category": ((C1, R2), ("Context category", "a value of locx:ContextCategory",
+                                         "a condition or a cell source")),
+         "Context term": ((C1, R3), ("Context term", "CL, UBERON or GO class (graphs cl,",
+                                     "uberon, go), or a Cellosaurus cell line"))},
+        [("locx:FreeTextContext", "Context category", "contextCategory"),
+         ("locx:ContextPart", "Context term", "contextTerm")]),
     "curation": ("Curation (GOA) and the comparison with it", {
         "locx:VerdictComputation": (C1, R1), "locx:Verdict": (C2, R1), "locx:Assertion": (C3, R1),
         "locx:Support": (C4, R1), "locx:GOAContext": (C1, R2), "locx:CuratedAnnotation": (C2, R2),
@@ -236,7 +251,9 @@ def overview(classes, title, pos, extra_boxes, extra_links):
             continue
         t = 0.5 if abs(p1[0] - p2[0]) < 0.01 else 0.3   # crossing diagonals: label near the source
         mx, my = p1[0] + (p2[0] - p1[0]) * t, p1[1] + (p2[1] - p1[1]) * t
-        ax.text(mx, my, label, fontsize=8.6, color=INK, ha="center", va="center", zorder=6,
+        if t != 0.5 and len(preds) > 1:              # diagonal: one predicate per line, so the label stays narrow
+            label = "\n".join(preds) if len(preds) <= 3 else "\n".join(preds[:2]) + f"\n+{len(preds) - 2}"
+        ax.text(mx, my, label, fontsize=8.6, color=INK, ha="center", va="center", zorder=6, linespacing=1.15,
                 bbox=dict(boxstyle="round,pad=0.18", fc=SURFACE, ec="none"))
     for a, b, how in extra_links:                   # a node -> the outside term it is an instance of, or points to
         if a in rect and b in rect:
@@ -259,7 +276,8 @@ def overview(classes, title, pos, extra_boxes, extra_links):
 # resources (classes, outside terms, IRIs)
 LITERAL = {"string", "integer", "decimal", "double", "float", "boolean", "date", "dateTime", "gYear", "gYearMonth",
            "nonNegativeInteger", "anyURI", "rdf:langString"}
-GRAPH_ORDER = ["papers", "abstracts", "run", "assertions", "support", "verdicts", "goa-human", "uniprot-human"]
+GRAPH_ORDER = ["papers", "abstracts", "run", "contexts", "context-groundings", "assertions", "support", "verdicts",
+               "goa-human", "uniprot-human"]
 
 
 def is_literal(f):
@@ -292,6 +310,7 @@ def sections(schema, classes):
              "locx:Authorship", "foaf:Person", "foaf:Organization", "c4o:GlobalCitationCount",
              "c4o:BibliographicInformationSource", "locx:ExtractionRun", "prov:SoftwareAgent", "locx:Claim",
              "oa:SpecificResource", "oa:TextPositionSelector", "oa:TextQuoteSelector", "locx:FreeTextContext",
+             "locx:ContextClassification", "locx:ContextGrounding", "locx:GroundedContext",
              "locx:Assertion", "GO class individual", "locx:SupportComputation", "locx:Support", "locx:AuthorGroup",
              "locx:VerdictComputation", "locx:Verdict", "locx:CuratedAnnotation", "locx:GOAContext", "locx:ContextPart",
              "ECO class individual", "prov:Entity", "up:Protein", "up:Gene", "up:Structured_Name", "up:Resource",

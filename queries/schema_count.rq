@@ -1,0 +1,4 @@
+# Schema / count: how many triples one predicate (%PRED%) has in one graph (%GRAPH%), so the sample can be spread
+#   over all its values (with the predicate fixed, the store returns triples sorted by object).
+SELECT (COUNT(*) AS ?n)
+WHERE { GRAPH <%GRAPH%> { ?s <%PRED%> ?o } }

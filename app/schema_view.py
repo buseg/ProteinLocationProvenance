@@ -69,10 +69,12 @@ def schema_page(ctx):
     total = sum(g["triples"] for g in s["graphs"])
     st.caption(f"{len(s['graphs'])} data graphs, {total:,} triples, run `{s['run_id']}`. Boxes are classes, "
                "arrows are links; the colour says which named graph stores the triples. Dashed boxes are classes of the "
-               "official ontologies (GO, ECO, UniProt locations): a location or an evidence is an individual of such "
-               "a class (\"is a\"). Read from the live data by `scripts/kg_schema.py`.")
-    parts = [("Papers and people", "papers"), ("Claims", "claims"), ("Curation and verdicts", "curation"),
-             ("Proteins (UniProt)", "uniprot")]
+               "official ontologies (GO, ECO, CL, UBERON, UniProt locations): a location or an evidence is an "
+               "individual of such a class (\"is a\"); a context part points to a CL, UBERON or GO class or a "
+               "Cellosaurus cell line. The two context graphs share one grey swatch. Read from the live data by "
+               "`scripts/kg_schema.py`.")
+    parts = [("Papers and people", "papers"), ("Claims", "claims"), ("Contexts", "contexts"),
+             ("Curation and verdicts", "curation"), ("Proteins (UniProt)", "uniprot")]
     for tab, (_, key) in zip(st.tabs([t for t, _ in parts]), parts):
         with tab:
             if (REPORTS / f"fig_kg_{key}.svg").exists():

@@ -1,0 +1,3 @@
+# Schema / outside vocabulary: does one predicate (%PRED%) in one graph (%GRAPH%) point to any IRI of one outside
+#   vocabulary (%NS%, e.g. CL, UBERON, Cellosaurus)? Samples can miss a vocabulary that holds only a few percent.
+ASK { GRAPH <%GRAPH%> { ?s <%PRED%> ?o FILTER (isIRI(?o) && STRSTARTS(STR(?o), "%NS%")) } }

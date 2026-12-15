@@ -152,7 +152,7 @@ def protein_options():
 
 def protein_picker(label, key):
     opts, res = protein_options()
-    default = st.session_state.get("protein") or next((a for a, p in opts.items() if p["symbol"] == "TP53"), next(iter(opts)))
+    default = st.session_state.get("protein") or next((a for a, p in opts.items() if p["symbol"] == "IGF1R"), next(iter(opts)))
     keys = list(opts)
     acc = st.selectbox(label, keys, index=keys.index(default) if default in opts else 0, key=f"{key}_{default}",
                        format_func=lambda a: f"{opts[a]['symbol']} · {opts[a].get('name', '')} ({opts[a]['assertions']} assertions)")

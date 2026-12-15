@@ -3,7 +3,8 @@ classes it holds, which fields (predicates) each class has there, and what each 
 class, an outside IRI, a fixed set of values, or text / number / date), with one example value.
 
 Queries: queries/schema_*.rq. Subjects that are typed in another graph (verdicts sit on assertions, the abstract
-sits on papers) are grouped under that class. Each predicate is sampled (SAMPLE triples), so this takes seconds;
+sits on papers) are grouped under that class. Each predicate is sampled (SAMPLE triples, plus smaller samples spread
+over its values, since the store returns them sorted by object), so this takes a few minutes;
 a field that is rare *and* on a different class than the sampled ones could be missed, which the counts check at
 the end would show as an empty class.
 
@@ -23,6 +24,8 @@ from locx.kg.ttl import NAMESPACES  # noqa: E402
 
 SAMPLE = 300          # triples sampled per predicate
 OFFSET = 1000         # skip the start of the index, where values are sorted (first values are untypical)
+SPREAD = (0.25, 0.5, 0.75)  # further samples at these fractions of a predicate's triples
+SPACE_CHECK_MAX = 500_000   # fields pointing to outside terms with at most this many triples are checked per vocabulary
 ENUM_MAX = 12         # a field with at most this many distinct values is listed as a fixed set
 RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
 
@@ -36,6 +39,8 @@ EXTERNAL = {"https://pubmed.ncbi.nlm.nih.gov/": "PubMed paper (not in our corpus
             "http://purl.obolibrary.org/obo/ECO_": "ECO evidence term", "http://purl.obolibrary.org/obo/NCBITaxon_": "NCBI taxon",
             "http://purl.obolibrary.org/obo/RO_": "RO relation", "http://purl.obolibrary.org/obo/BFO_": "RO relation",
             "http://purl.obolibrary.org/obo/GO_": "GO term", "https://orcid.org/": "ORCID person",
+            "http://purl.obolibrary.org/obo/CL_": "CL cell type", "http://purl.obolibrary.org/obo/UBERON_": "UBERON anatomy term",
+            "https://www.cellosaurus.org/": "Cellosaurus cell line",
             "http://purl.obolibrary.org/obo/go#": "GO slim"}
 
 
@@ -111,13 +116,23 @@ def graph_schema(graph: str) -> dict:
             continue
         sample = rows(q("schema_sample.rq", GRAPH=graph, PRED=p, OFFSET=OFFSET, LIMIT=SAMPLE)) \
             or rows(q("schema_sample.rq", GRAPH=graph, PRED=p, OFFSET=0, LIMIT=SAMPLE))
+        n = int(rows(q("schema_count.rq", GRAPH=graph, PRED=p))[0]["n"]["value"])
+        if n > OFFSET + SAMPLE:   # triples come sorted by object: add samples further along, so every kind of value shows
+            for frac in SPREAD:
+                sample += rows(q("schema_sample.rq", GRAPH=graph, PRED=p, OFFSET=int(n * frac), LIMIT=SAMPLE // 3))
         values = rows(q("schema_values.rq", GRAPH=graph, PRED=p))
         by_class = defaultdict(list)
         for r in sample:
             sc = bucket(r.get("sClass", {}).get("value", "(untyped)"))
             by_class[sc].append(r)
+        spaces = set()
+        if n <= SPACE_CHECK_MAX and any(object_kind(r["o"], None) in EXTERNAL.values() for r in sample):
+            spaces = {name for ns, name in EXTERNAL.items()   # outside vocabularies the samples may have missed
+                      if fuseki.query(q("schema_has_space.rq", GRAPH=graph, PRED=p, NS=ns))["boolean"]}
         for sc, rs in by_class.items():
             kinds = Counter(object_kind(r["o"], r.get("oClass", {}).get("value")) for r in rs)
+            if any(k in EXTERNAL.values() for k in kinds):
+                kinds.update({k: 0 for k in spaces - set(kinds)})
             field = {"predicate": short(p), "range": [k for k, _ in kinds.most_common()],
                      "example": show(rs[len(rs) // 2]["o"])}
             if len(values) <= ENUM_MAX:
@@ -201,8 +216,16 @@ ABOUT = {
     "papers": "The corpus: papers (Europe PMC metadata), journals (NLM Catalog), authorships and authors.",
     "support": "Per assertion: claim, paper and independent author-group counts, author groups as entities (support activity).",
     "inferred": "What the OWL 2 RL reasoner infers from the locx ontology + GO module + ECO and our data (make reason).",
-    "assertions": "Deduplicated claims (protein, location, polarity), shared across runs.",
-    "verdicts": "Per assertion: the verdict against GOA as a Verdict entity, the GOA rows behind it (verdict activity).",
+    "assertions": "Deduplicated claims: protein, location, polarity, and whether the claims state a context (a "
+                  "condition or cancer cells); with and without context are separate assertions. Shared across runs.",
+    "verdicts": "Per assertion: the verdict against GOA as a Verdict entity, the GOA rows behind it (verdict activity); "
+                "and how a grounded context of our claims relates to a GOA row's context (same, GOA narrower, GOA broader).",
+    "contexts": "The context category of every free-text context of a claim (a condition category, cancer cells, a cell "
+                "line, a cell type ...), assigned by the LLM in one context classification activity.",
+    "context-groundings": "Free-text contexts grounded to CL cell types, UBERON anatomy terms and Cellosaurus cell lines: "
+                          "a grounded context with its parts (relation + term), from one context grounding activity.",
+    "cl": "The official CL release (cl-basic.owl 2026-11-13), unmodified.",
+    "uberon": "The official UBERON release (uberon-basic.owl 2026-11-05), unmodified.",
     "abstracts": "The text the LLM read per paper (PubTator title + abstract), one fabio:Abstract each.",
     "run": "One extraction run: the run activity, the model agent, every claim with its evidence sentence (Web Annotation).",
 }
@@ -230,7 +253,8 @@ def main():
     graphs = []
     for g, info in manifest.items():
         G = CFG["graphs"]
-        if g in (G["ontology"], G["go"], G["eco"], G["ro"], G["uniprot_locations"], G["uniprot_core"], G["inferred"]):
+        if g in (G["ontology"], G["go"], G["eco"], G["ro"], G["uniprot_locations"], G["uniprot_core"], G["inferred"],
+                 G["cl"], G["uberon"]):
             continue   # ontologies (ours and the official releases) and inferred facts: not our data's schema
         key = g.split(":")[-1].split("/")[0]
         print(f"[schema] {g} ...", flush=True)
