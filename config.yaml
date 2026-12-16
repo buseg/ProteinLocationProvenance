@@ -23,6 +23,8 @@ graphs:
   support: urn:locx:graph:support       # derived: author groups and support counts per assertion (own activity)
   inferred: urn:locx:graph:inferred     # derived: OWL 2 RL inferences over ontology + data (make reason)
   run_prefix: urn:locx:graph:run/
+data_release:   # our published data (scripts/download_data.sh; checksums in scripts/data_release.sha256)
+  url: https://github.com/buseg/ProteinLocationProvenance/releases/download/data-2026-12
 llm:
   model: google/gemma-4-31B-it-qat-w4a16-ct
   served_name: gemma4-31b

@@ -39,13 +39,19 @@ from rapidfuzz import fuzz, process
 from locx.config import CFG, DATA
 from locx.extract.context_categories import run_dir
 from locx.extract.validate import keys as singulars
-from locx.io import read_jsonl
+from locx.io import download, read_jsonl
 
 OBO = DATA / "raw" / "obo"
 SOURCES = {   # context category -> (ontology, OBO file, id prefix, IRI pattern)
     "cell_type": ("CL", "cl-basic_fetched-2026-12-11.obo", "CL:", "http://purl.obolibrary.org/obo/CL_{}"),
     "tissue_or_organ": ("UBERON", "uberon-basic_fetched-2026-12-11.obo", "UBERON:", "http://purl.obolibrary.org/obo/UBERON_{}"),
     "cell_line": ("Cellosaurus", "cellosaurus_fetched-2026-12-11.obo", "CVCL_", "https://www.cellosaurus.org/CVCL_{}"),
+}
+URLS = {   # OBO file -> where it comes from; CL and UBERON are fixed releases
+    "cl-basic_fetched-2026-12-11.obo": "http://purl.obolibrary.org/obo/cl/releases/2026-11-13/cl-basic.obo",
+    "uberon-basic_fetched-2026-12-11.obo": "http://purl.obolibrary.org/obo/uberon/releases/2026-11-05/uberon-basic.obo",
+    # Cellosaurus publishes only its current release; ours is 57.0
+    "cellosaurus_fetched-2026-12-11.obo": "https://ftp.expasy.org/databases/cellosaurus/cellosaurus.obo",
 }
 MAX_CANDIDATES = 10
 FUZZY_CUTOFF = {"CL": 85, "UBERON": 85, "Cellosaurus": 90}
@@ -244,7 +250,7 @@ def build_candidates(run_id):
     with open(out / "candidates.jsonl", "w") as f:
         for category, (ontology, fname, prefix, _) in SOURCES.items():
             t0 = time.time()
-            terms = parse_obo(OBO / fname, prefix, cellosaurus=ontology == "Cellosaurus")
+            terms = parse_obo(download(URLS[fname], OBO / fname), prefix, cellosaurus=ontology == "Cellosaurus")
             idx = index(terms, ontology)
             keys_list = list(idx)
             by_first, by_any = word_index(terms, ontology)

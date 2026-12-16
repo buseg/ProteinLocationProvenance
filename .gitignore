@@ -3,6 +3,8 @@
 
 # data (rebuilt by make targets)
 data/
+# unpacked Docker demo (make data-demo)
+/locx_demo/
 
 # python
 __pycache__/

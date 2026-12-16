@@ -6,8 +6,16 @@
 !ontology/locx.owl.ttl
 !queries/
 !app/
-!reports/
+!reports/precision.json
+!reports/silver_eval.json
+!reports/rdf_stats.json
+!reports/synonym_stats.json
+!reports/verdicts.json
+!reports/kg_schema.json
+!reports/fig_kg_*.svg
 !data/rdf/loaded.json
+!data/webvowl/locx_webvowl.html
+!data/raw/obo/eco_2026-07-10.owl
 !docker/demo/
 **/__pycache__
 **/*.pyc

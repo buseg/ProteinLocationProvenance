@@ -52,9 +52,10 @@ def text_id(kind: str, text: str) -> str:
 # --- distinct texts ----------------------------------------------------------------------------------------------
 def collect(run_id):
     """Every distinct (kind, normalized text) over all claims of the run, with its claim count and one example claim
-    (the first by PMID and claim id)."""
+    (the first by PMID and claim id). Reads claims.jsonl (make validate), not claims_final.jsonl: the RDF build that
+    writes the latter needs the categories first. Valid here = valid after the Python checks, before SHACL."""
     texts = {}
-    claims = sorted(read_jsonl(DATA / "runs" / run_id / "claims_final.jsonl"), key=lambda c: (int(c["pmid"]), c["claim_id"]))
+    claims = sorted(read_jsonl(DATA / "runs" / run_id / "claims.jsonl"), key=lambda c: (int(c["pmid"]), c["claim_id"]))
     for c in claims:
         pairs = [("condition", t) for t in c.get("conditions") or []] + \
                 ([("cell_type", c["cell_type"])] if c.get("cell_type") else [])
@@ -68,7 +69,7 @@ def collect(run_id):
                                           "protein": c["protein"]["symbol"], "location": c["location"]["label"],
                                           "polarity": c["polarity"]}}
             texts[tid]["n_claims"] += 1
-            texts[tid]["n_valid_claims"] += bool(c.get("valid"))
+            texts[tid]["n_valid_claims"] += bool(c["valid_provisional"])
     out = run_dir(run_id)
     out.mkdir(parents=True, exist_ok=True)
     rows = sorted(texts.values(), key=lambda r: (-r["n_claims"], r["kind"], r["text"]))

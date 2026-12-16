@@ -66,7 +66,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("step", choices=["build", "load"])
     ap.add_argument("--run-id", default=CFG["extract"]["main_run"])
-    ap.add_argument("--class-run")
+    ap.add_argument("--class-run", default=CFG["extract"].get("context_class_run"))
     ap.add_argument("--replace", action="store_true")
     a = ap.parse_args()
     if a.step == "build":

@@ -7,8 +7,8 @@ itself (vLLM, Gemma 4) is not included; the graph is the finished result of run 
 ## What you need
 
 - Docker with Compose v2 (Docker Desktop on macOS/Windows, or Docker Engine on Linux)
-- about 10 GB free disk (images ~1 GB, bundle 0.23 GB, database ~6 GB) and 6 GB RAM for Docker
-- the bundle `locx_demo.tar.gz`
+- about 16 GB free disk (images ~1 GB, bundle 0.4 GB, database ~13 GB) and 6 GB RAM for Docker
+- the bundle `locx_demo.tar.gz`: `make data-demo` in a clone of the repository downloads, checks and unpacks it
 
 ## Run it
 
@@ -18,8 +18,8 @@ cd locx_demo
 docker compose up --build
 ```
 
-- **First start:** Fuseki loads the 10 named graphs listed in `graphs.tsv` (about 16 million triples) into its database and checks
-  the triple counts. This takes a few minutes (about 2 on the GPU server), after which the log says
+- **First start:** Fuseki loads the 19 named graphs listed in `graphs.tsv` (about 36 million triples) into its database and checks
+  the triple counts. This takes a few minutes (about 4 on the GPU server), after which the log says
   `loaded and checked`.
   The demo container starts once Fuseki is ready. Later starts take seconds.
 - Open **http://localhost:8501** for the demo.
@@ -47,14 +47,15 @@ To start from scratch, for example after an interrupted first load: `docker comp
 | `docker/demo/Dockerfile.fuseki` | Fuseki 6.2.0 on Java 21 (release tarball checked by sha256) |
 | `docker/demo/fuseki-config.ttl` | read-only dataset: `/locx/sparql`, `/locx/query`, `/locx/get`; no update endpoints |
 | `docker/demo/fuseki-entrypoint.sh` | first start: load + count check; admin endpoints locked with a random password |
-| `docker/demo/Dockerfile.app` | Python 3.11 + Streamlit with the demo's code, SPARQL queries and `reports/` |
+| `docker/demo/Dockerfile.app` | Python 3.11 + Streamlit with the demo's code, SPARQL queries and the result files it shows |
+| `data/webvowl/`, `data/raw/obo/` | the interactive ontology page; the ECO release (GO evidence codes in the claim view) |
 | `data/demo_export/` | the graphs as gzipped N-Quads, one file per graph, and `graphs.tsv` (graph, file, triples) |
 
 ## Making a new bundle (on the server)
 
 ```bash
 make demo-export   # reads the graphs from the server's Fuseki (read-only) -> data/demo_export/
-make demo-bundle   # -> data/demo_bundle/locx_demo.tar.gz
+make demo-bundle   # -> data/release/locx_demo.tar.gz, checksum in scripts/data_release.sha256
 ```
 
 Re-run both after the graphs change (new run, `make verdicts`, …).

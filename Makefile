@@ -1,9 +1,11 @@
 # One target per pipeline stage. Services run without Docker (Fuseki from the Apache distribution, vLLM from pip).
 SHELL := /bin/bash
 MM    ?= $(HOME)/.local/bin/micromamba
+# output folders (not in git), created on a fresh clone
+$(shell mkdir -p data/interim data/rdf data/runs reports logs)
 GPU   := $(shell sed -n 's/^ *gpu: *\([0-9]*\).*/\1/p' config.yaml)
 
-.PHONY: env kg kg-anatomy corpus candidates fuseki-build fuseki-up fuseki-down fuseki-status fuseki-smoke fuseki-backup vllm-env serve serve-stop serve-smoke serve2 serve2-stop serve2-smoke extract-dev extract validate rdf load verdicts silver-eval precision-sample precision report demo demo-stop demo-check demo-export demo-bundle webvowl-tools webvowl ontology-format abstracts schema ontology reason check-ontology support context-texts context-classify context-rdf context-eval context-goa
+.PHONY: env kg kg-anatomy corpus candidates fuseki-build fuseki-up fuseki-down fuseki-status fuseki-smoke fuseki-backup vllm-env serve serve-stop serve-smoke serve2 serve2-stop serve2-smoke extract-dev extract validate rdf load verdicts silver-eval precision-sample precision report demo demo-stop demo-check demo-export demo-bundle webvowl-tools webvowl ontology-format abstracts schema ontology reason check-ontology support context-texts context-classify context-rdf context-ground context-ground-rdf context-eval grounding-eval context-goa pipeline-bundle data-demo data-pipeline
 
 ## M0 — pipeline env (micromamba, conda-forge only)
 env:
@@ -37,8 +39,8 @@ kg-anatomy: ; $(PY) -m locx.kg.build --only cl,uberon   # official CL + UBERON r
 ## M3 — corpus tiers + Europe PMC metadata + PubTator text/genes
 corpus: ; $(PY) -m locx.corpus
 
-## M4 — sentences, protein + location candidates, prefilter
-candidates: ; $(PY) -m locx.extract.candidates $(ARGS)
+## M4 — sentences, protein + location candidates (with the synonym layer), prefilter
+candidates: ; $(PY) -m locx.extract.candidates --synonyms $(ARGS)
 
 ## M5 — extraction (vLLM must be up: make serve)
 extract-dev: ; $(PY) -m locx.extract.run --tiers dev $(ARGS) && $(PY) -m locx.extract.samples
@@ -55,10 +57,11 @@ abstracts: ; $(PY) -m locx.kg.abstracts_rdf build && $(PY) -m locx.kg.abstracts_
 ## Context categories: one category per distinct free-text context (vLLM must be up), then graph contexts
 context-texts:    ; $(PY) -m locx.extract.context_categories texts $(ARGS)
 context-classify: ; $(PY) -m locx.extract.context_categories classify $(ARGS)   # --dev 200 for a review sheet
-context-rdf:      ; $(PY) -m locx.kg.contexts_rdf build --class-run $(CLASS_RUN) && $(PY) -m locx.kg.contexts_rdf load $(ARGS)
-context-ground:   ; $(PY) -m locx.extract.context_grounding $(ARGS)   # candidates, then choose (vLLM must be up)
+context-rdf:      ; $(PY) -m locx.kg.contexts_rdf build $(if $(CLASS_RUN),--class-run $(CLASS_RUN)) && $(PY) -m locx.kg.contexts_rdf load $(ARGS)
+context-ground:   ; $(PY) -m locx.extract.context_grounding candidates && $(PY) -m locx.extract.context_grounding choose $(ARGS)   # vLLM must be up
 context-ground-rdf: ; $(PY) -m locx.kg.context_groundings_rdf build && $(PY) -m locx.kg.context_groundings_rdf load $(ARGS)
-context-eval:     ; $(PY) -m locx.analysis.context_eval $(ARGS)
+context-eval:     ; $(PY) -m locx.analysis.context_eval $(ARGS)   # sample | score
+grounding-eval:   ; $(PY) -m locx.analysis.grounding_eval $(ARGS)   # sample | score
 context-goa:      ; $(PY) -m locx.analysis.context_goa   # our grounded cell types / tissues vs GOA context parts
 
 ## Ontology (hand-maintained ontology/locx.owl.ttl is the source of truth)
@@ -85,6 +88,9 @@ demo-stop:  ; ./scripts/demo.sh stop
 demo-check: ; $(PY) app/check_demo.py
 demo-export: ; $(PY) scripts/demo_export.py      # graphs -> data/demo_export (for Docker, docker/demo/README.md)
 demo-bundle: ; ./scripts/demo_bundle.sh           # one tar.gz with code + export for another machine
+pipeline-bundle: ; ./scripts/pipeline_bundle.sh   # one tar.gz with pipeline inputs + model outputs (rebuild without GPU)
+data-demo:     ; ./scripts/download_data.sh demo      # download our finished graph + demo
+data-pipeline: ; ./scripts/download_data.sh pipeline  # download our pipeline inputs + model outputs into data/
 webvowl-tools: ; ./scripts/build_webvowl_tools.sh   # OWL2VOWL + WebVOWL from source (once)
 webvowl:    ; $(PY) scripts/webvowl.py              # ontology -> data/webvowl/locx_webvowl.html (demo Ontology page)
 ontology-format: ; ./scripts/ontology_format.sh       # re-save ontology/locx.owl.ttl the way Protege saves it (after every edit)
