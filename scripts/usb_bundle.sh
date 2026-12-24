@@ -140,8 +140,11 @@ EOF
 
 sed -i.bak "s/@TAG@/$TAG/g" "$OUT/compose.yaml" "$OUT/start.sh" "$OUT/start.bat" "$OUT/README.md" && rm -f "$OUT"/*.bak
 
-if command -v sha256sum >/dev/null; then SHA=(sha256sum); else SHA=(shasum -a 256); fi   # macOS has shasum
-(cd "$OUT" && "${SHA[@]}" images/*.tar compose.yaml start.sh start.bat README.md > checksums.sha256)
+# GNU "hash  file" lines whatever the local tool prints (macOS's sha256sum uses BSD format)
+if command -v sha256sum >/dev/null; then SHA=(sha256sum); else SHA=(shasum -a 256); fi
+(cd "$OUT" && for f in images/*.tar compose.yaml start.sh start.bat README.md; do
+  printf '%s  %s\n' "$("${SHA[@]}" "$f" | grep -oE '[0-9a-f]{64}' | head -1)" "$f"
+done > checksums.sha256)
 
 echo "[usb] done: $OUT ($(du -sh "$OUT" | cut -f1)), images for $CHIP"
 echo "[usb] copy the whole folder to an exFAT or NTFS stick (FAT32 cannot hold the big file);"

@@ -12,8 +12,12 @@ case "${1:-}" in
 esac
 URL=${LOCX_DATA_URL:-$(sed -n '/^data_release:/,/^[a-z]/s/^ *url: *\([^ #]*\).*/\1/p' config.yaml)}
 D=data/release; mkdir -p $D
-if command -v sha256sum >/dev/null; then SHA=(sha256sum); else SHA=(shasum -a 256); fi   # macOS has shasum
-check() { (cd $D && grep "  $F\$" ../../scripts/data_release.sha256 | "${SHA[@]}" -c --status); }
+# compute and compare instead of "sha256sum -c": macOS's sha256sum lacks --status and prints BSD format
+if command -v sha256sum >/dev/null; then SHA=(sha256sum); else SHA=(shasum -a 256); fi
+check() {
+  WANT=$(grep "  $F\$" scripts/data_release.sha256 | cut -d' ' -f1)
+  [[ -n $WANT && $("${SHA[@]}" "$D/$F" | grep -oE '[0-9a-f]{64}' | head -1) == "$WANT" ]]
+}
 if [[ ! -f $D/$F ]] || ! check; then
   echo "[data] downloading $URL/$F"
   curl -fL --retry 3 -o "$D/$F.part" "$URL/$F" || { echo "[data] could not download $URL/$F"; exit 1; }
