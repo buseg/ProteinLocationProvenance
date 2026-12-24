@@ -15,7 +15,8 @@ cd "$(dirname "$0")/.."
 DEMO=${1:-locx_demo}
 OUT=${2:-locx_usb}
 TAG=${LOCX_USB_TAG:-usb-$(date +%Y-%m)}
-PLATFORM_ARGS=(); [[ -n ${LOCX_USB_PLATFORM:-} ]] && PLATFORM_ARGS=(--platform "$LOCX_USB_PLATFORM")
+# a string, not an array: macOS bash 3.2 treats an empty array as unbound under set -u
+PLATFORM_OPT=${LOCX_USB_PLATFORM:+--platform $LOCX_USB_PLATFORM}
 
 docker info >/dev/null 2>&1 || { echo "[usb] Docker is not reachable: start Docker Desktop (or the docker service) and retry"; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo "[usb] Docker Compose v2 ('docker compose') is missing"; exit 1; }
@@ -28,10 +29,10 @@ for f in docker/demo/Dockerfile.usb .dockerignore; do
 done
 
 echo "[usb] building the images (tag $TAG) ..."
-docker build "${PLATFORM_ARGS[@]}" -t "locx-demo-app:$TAG" -f "$DEMO/docker/demo/Dockerfile.app" "$DEMO"
-docker build "${PLATFORM_ARGS[@]}" -t "locx-demo-fuseki-base:$TAG" -f "$DEMO/docker/demo/Dockerfile.fuseki" "$DEMO"
+docker build $PLATFORM_OPT -t "locx-demo-app:$TAG" -f "$DEMO/docker/demo/Dockerfile.app" "$DEMO"
+docker build $PLATFORM_OPT -t "locx-demo-fuseki-base:$TAG" -f "$DEMO/docker/demo/Dockerfile.fuseki" "$DEMO"
 echo "[usb] loading the database into the Fuseki image (a few minutes) ..."
-docker build "${PLATFORM_ARGS[@]}" -t "locx-demo-fuseki:$TAG" -f "$DEMO/docker/demo/Dockerfile.usb" \
+docker build $PLATFORM_OPT -t "locx-demo-fuseki:$TAG" -f "$DEMO/docker/demo/Dockerfile.usb" \
   --build-arg "BASE=locx-demo-fuseki-base:$TAG" --build-arg "LOAD_XMX=${LOCX_USB_LOAD_XMX:-4g}" "$DEMO"
 
 mkdir -p "$OUT/images"
