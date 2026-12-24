@@ -1,4 +1,5 @@
-# Build context = only what the demo images need (never .env, data/ or logs/)
+# Build context = only what the demo images need (never .env or logs/; from data/ only the files
+# the app shows and the graph export, which Dockerfile.usb loads at build time)
 *
 !config.yaml
 !.streamlit/
@@ -16,6 +17,7 @@
 !data/rdf/loaded.json
 !data/webvowl/locx_webvowl.html
 !data/raw/obo/eco_2026-07-10.owl
+!data/demo_export/
 !docker/demo/
 **/__pycache__
 **/*.pyc

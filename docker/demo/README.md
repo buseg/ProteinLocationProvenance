@@ -51,6 +51,17 @@ To start from scratch, for example after an interrupted first load: `docker comp
 | `data/webvowl/`, `data/raw/obo/` | the interactive ontology page; the ECO release (GO evidence codes in the claim view) |
 | `data/demo_export/` | the graphs as gzipped N-Quads, one file per graph, and `graphs.tsv` (graph, file, triples) |
 
+## Offline / USB copy (target machine without internet)
+
+`scripts/usb_bundle.sh`, run on any machine with Docker (clone the repository, `make data-demo`, then
+`./scripts/usb_bundle.sh`), builds both images, loads the database into the Fuseki image at build time
+(`docker/demo/Dockerfile.usb`) and writes a self-contained folder `locx_usb/` (~15 GB): the saved
+images, `compose.yaml`, `start.sh` / `start.bat` and a README for the recipient. Copy the folder to an
+exFAT or NTFS stick (FAT32 cannot hold a file over 4 GB). The receiving machine needs only Docker:
+`sh start.sh` loads the images once and starts the demo; nothing is downloaded, nothing is built and
+the database is already loaded. The images run on the CPU family they were built on (Intel/AMD vs
+Apple Silicon); `LOCX_USB_PLATFORM=linux/amd64` cross-builds, slowly, under emulation.
+
 ## Making a new bundle (on the server)
 
 ```bash
